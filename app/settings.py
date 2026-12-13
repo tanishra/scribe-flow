@@ -71,6 +71,10 @@ class Settings(BaseSettings):
     smtp_port: int = 587
     smtp_user: str | None = None
     smtp_password: str | None = None
+    support_email: str | None = None
+
+    # Request limits
+    max_request_bytes: int = 10 * 1024 * 1024
 
     # Payments
     razorpay_key_id: str | None = None

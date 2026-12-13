@@ -4,6 +4,7 @@ from sqlmodel import Session, select
 
 from ..database import get_session
 from ..dependencies import get_current_user
+from ..rate_limit import limiter
 from ..schemas.db_models import PaymentOrder, User
 from ..services import payment_service
 from ..services.logging_service import logger
@@ -33,7 +34,9 @@ def list_plans():
 
 
 @router.post("/create-order")
+@limiter.limit("10/minute")
 async def create_order(
+    request: Request,
     req: OrderRequest,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
@@ -57,7 +60,9 @@ async def create_order(
 
 
 @router.post("/verify")
+@limiter.limit("20/minute")
 async def verify_payment(
+    request: Request,
     req: VerifyPaymentRequest,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),

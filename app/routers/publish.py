@@ -1,11 +1,12 @@
 import re
 
 import httpx
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from sqlmodel import Session, select
 
 from ..database import get_session
 from ..dependencies import get_current_user
+from ..rate_limit import limiter
 from ..schemas.db_models import Blog, User
 from ..services import storage_service
 from ..services.linkedin_service import LinkedInService
@@ -42,7 +43,9 @@ def _absolute_asset_urls(content: str, backend_url: str) -> str:
     return content
 
 @router.get("/linkedin/teaser/{job_id}")
+@limiter.limit("10/minute")
 async def get_linkedin_teaser(
+    request: Request,
     job_id: str,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
@@ -62,7 +65,9 @@ async def get_linkedin_teaser(
         raise HTTPException(status_code=500, detail="AI failed to generate teaser.") from e
 
 @router.post("/linkedin/{job_id}")
+@limiter.limit("10/minute")
 async def publish_to_linkedin(
+    request: Request,
     job_id: str,
     teaser_text: str = Body(..., embed=True),
     current_user: User = Depends(get_current_user),
@@ -98,7 +103,9 @@ async def publish_to_linkedin(
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 @router.post("/devto/{job_id}")
+@limiter.limit("10/minute")
 async def publish_to_devto(
+    request: Request,
     job_id: str,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
@@ -162,7 +169,9 @@ async def publish_to_devto(
             raise HTTPException(status_code=500, detail=str(e)) from e
 
 @router.post("/hashnode/{job_id}")
+@limiter.limit("10/minute")
 async def publish_to_hashnode(
+    request: Request,
     job_id: str,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
@@ -273,7 +282,9 @@ async def publish_to_hashnode(
             raise HTTPException(status_code=500, detail=str(e)) from e
 
 @router.post("/medium/{job_id}")
+@limiter.limit("10/minute")
 async def publish_to_medium(
+    request: Request,
     job_id: str,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)

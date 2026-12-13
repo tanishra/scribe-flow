@@ -6,7 +6,7 @@ Command:
 pip-audit -r requirements.txt
 ```
 
-The audit is wired into CI as a **non-blocking** step in Week 0. It becomes blocking in Week 4, after the dependency cleanup, and again in Week 16 before launch.
+The audit is wired into CI as an **informational** step. Week 4 cleaned the direct dependency list, but the remaining advisories need the coordinated LangGraph/LangChain/FastAPI upgrades scheduled for Weeks 12 and 16, so the Python audit stays non-blocking until then. The frontend audit is blocking for production dependencies (`npm audit --omit=dev --audit-level=high`); remaining low/moderate advisories are in build-time dev dependencies.
 
 ## Findings
 
@@ -33,8 +33,8 @@ Week 0 does **not** perform a risky major upgrade. The goal is to establish a ba
 The remediation is staged:
 
 1. **Week 1/5:** replace `python-jose` with `PyJWT` during auth hardening, if the feature set allows it. This removes the `ecdsa` dependency.
-2. **Week 4:** update safe patch versions within the current 1.x line and re-run the full test suite. Add the audit as a blocking CI step.
-3. **Week 12:** upgrade LangGraph/LangChain as one deliberate change with the event-mapping and graph integration tests.
+2. **Week 4:** clean and pin the direct dependencies, add the Docker/frontend CI jobs, and apply the safe frontend updates (`npm audit fix` reduced 21 advisories to 8). The Python audit stays informational because the remaining fixes are major upgrades.
+3. **Week 12:** upgrade LangGraph/LangChain as one deliberate change with the event-mapping and graph integration tests, then make `pip-audit` blocking.
 4. **Week 16:** re-run the audit, upgrade FastAPI/Starlette if compatible, and block the release on remaining high/critical advisories.
 
 ## Rules

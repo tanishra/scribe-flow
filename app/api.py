@@ -12,9 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
 from sqlmodel import Session, select
 
 from .database import create_db_and_tables, get_session
@@ -27,8 +26,9 @@ from .health import router as health_router
 
 # Internal package imports
 from .main import stream_run
-from .middleware import RequestIDMiddleware
+from .middleware import RequestIDMiddleware, RequestSizeLimitMiddleware
 from .migrate import run_migrations
+from .rate_limit import limiter
 from .routers import admin, auth, payment, publish, support
 from .schemas.db_models import Blog, User
 from .services import storage_service
@@ -40,7 +40,6 @@ from .settings import get_settings
 settings = get_settings()
 
 # --- Security & Rate Limiting ---
-limiter = Limiter(key_func=get_remote_address)
 generation_semaphore = asyncio.Semaphore(2)
 
 # Global task tracker to allow cancellation
@@ -82,6 +81,10 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+)
+app.add_middleware(
+    RequestSizeLimitMiddleware,
+    max_bytes=settings.max_request_bytes,
 )
 app.add_middleware(RequestIDMiddleware)
 

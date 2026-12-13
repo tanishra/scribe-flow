@@ -1,4 +1,7 @@
-import random
+import asyncio
+import hashlib
+import hmac
+import secrets
 import smtplib
 import string
 from datetime import datetime, timedelta
@@ -149,47 +152,61 @@ def decode_stream_token(token: str) -> Optional[dict]:
         return None
     return payload
 
-def generate_otp_code(length=6) -> str:
-    return "".join(random.choices(string.digits, k=length))
+def generate_otp_code(length: int = 6) -> str:
+    return "".join(secrets.choice(string.digits) for _ in range(length))
 
-async def send_email_otp(receiver_email: str, code: str):
+
+def hash_otp(code: str) -> str:
+    """HMAC the code so a database leak does not reveal live OTPs."""
+    return hmac.new(
+        SECRET_KEY.encode("utf-8"),
+        code.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def verify_otp_code(code: str, stored_hash: str) -> bool:
+    return hmac.compare_digest(hash_otp(code), stored_hash)
+
+
+def _send_email_sync(receiver_email: str, code: str) -> None:
+    msg = MIMEMultipart()
+    msg["From"] = f"AuthoGraph AI <{SMTP_USER}>"
+    msg["To"] = receiver_email
+    msg["Subject"] = f"{code} is your AuthoGraph verification code"
+
+    body = f"""
+    <html>
+        <body style="font-family: sans-serif; padding: 20px; color: #333;">
+            <h2 style="color: #2563eb;">Welcome to AuthoGraph AI</h2>
+            <p>Use the following code to sign in to your account:</p>
+            <div style="background: #f3f4f6; padding: 20px; font-size: 32px; font-weight: bold; letter-spacing: 5px; text-align: center; border-radius: 10px; margin: 20px 0;">
+                {code}
+            </div>
+            <p style="font-size: 12px; color: #666;">This code will expire in 5 minutes. If you didn't request this, please ignore this email.</p>
+        </body>
+    </html>
     """
-    Sends a real OTP email to the user.
-    """
+    msg.attach(MIMEText(body, "html"))
+
+    with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=10) as server:
+        server.starttls()
+        server.login(SMTP_USER, SMTP_PASSWORD)
+        server.sendmail(SMTP_USER, receiver_email, msg.as_string())
+
+
+async def send_email_otp(receiver_email: str, code: str) -> bool:
+    """Send the OTP off the event loop, and never log the code."""
     if not SMTP_USER or not SMTP_PASSWORD:
-        logger.warning("SMTP_USER or SMTP_PASSWORD not set. Falling back to console log.")
-        logger.info(f"--- MOCK OTP FOR {receiver_email}: {code} ---")
+        logger.warning("SMTP is not configured; OTP email was not sent.")
         return False
 
     try:
-        msg = MIMEMultipart()
-        msg['From'] = f"AuthoGraph AI <{SMTP_USER}>"
-        msg['To'] = receiver_email
-        msg['Subject'] = f"{code} is your AuthoGraph verification code"
-
-        body = f"""
-        <html>
-            <body style="font-family: sans-serif; padding: 20px; color: #333;">
-                <h2 style="color: #2563eb;">Welcome to AuthoGraph AI</h2>
-                <p>Use the following code to sign in to your account:</p>
-                <div style="background: #f3f4f6; padding: 20px; font-size: 32px; font-weight: bold; letter-spacing: 5px; text-align: center; border-radius: 10px; margin: 20px 0;">
-                    {code}
-                </div>
-                <p style="font-size: 12px; color: #666;">This code will expire in 5 minutes. If you didn't request this, please ignore this email.</p>
-            </body>
-        </html>
-        """
-        msg.attach(MIMEText(body, 'html'))
-
-        with smtplib.SMTP(SMTP_SERVER, SMTP_PORT) as server:
-            server.starttls()
-            server.login(SMTP_USER, SMTP_PASSWORD)
-            server.sendmail(SMTP_USER, receiver_email, msg.as_string())
-        
-        logger.info(f"OTP successfully sent to {receiver_email}")
+        await asyncio.to_thread(_send_email_sync, receiver_email, code)
+        logger.info("OTP email sent to %s", receiver_email)
         return True
-    except Exception as e:
-        logger.error(f"Failed to send email: {e}")
+    except Exception as exc:
+        logger.error("Failed to send OTP email: %s", exc)
         return False
 
 async def verify_google_token(token: str) -> Optional[dict]:

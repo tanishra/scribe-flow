@@ -1,14 +1,15 @@
-import shutil
+import io
 import uuid
 from datetime import datetime, timedelta
-from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from PIL import Image, UnidentifiedImageError
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from ..database import get_session
 from ..dependencies import get_current_user
+from ..rate_limit import limiter
 from ..schemas.auth_models import (
     GoogleLogin,
     IntegrationStatus,
@@ -19,52 +20,114 @@ from ..schemas.auth_models import (
     UserProfileUpdate,
 )
 from ..schemas.db_models import OTP, User
+from ..services import storage_service
 from ..services.auth_service import (
     ACCESS_TOKEN_EXPIRE_MINUTES,
     build_user_out,
     create_access_token,
     generate_otp_code,
+    hash_otp,
     send_email_otp,
     user_integrations,
     verify_google_token,
+    verify_otp_code,
 )
 from ..services.logging_service import logger
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
+OTP_EXPIRE_MINUTES = 5
+OTP_MAX_ATTEMPTS = 5
+OTP_SEND_LIMIT = 3
+OTP_SEND_WINDOW_MINUTES = 15
+MAX_PROFILE_BYTES = 5 * 1024 * 1024
+
+
 @router.post("/send-otp")
-async def send_otp(request: OTPRequest, session: Session = Depends(get_session)):
-    code = generate_otp_code()
-    existing_otp = session.exec(select(OTP).where(OTP.identifier == request.identifier)).first()
+@limiter.limit("10/minute")
+async def send_otp(
+    request: Request,
+    payload: OTPRequest,
+    session: Session = Depends(get_session),
+):
+    now = datetime.utcnow()
+    identifier = payload.identifier.strip().lower()
+    existing_otp = session.exec(
+        select(OTP).where(OTP.identifier == identifier)
+    ).first()
+
     if existing_otp:
-        session.delete(existing_otp)
-    
-    otp_entry = OTP(
-        identifier=request.identifier,
-        code=code,
-        expires_at=datetime.utcnow() + timedelta(minutes=5)
-    )
-    session.add(otp_entry)
-    session.commit()
-    
-    # Send Real Email
-    sent = await send_email_otp(request.identifier, code)
+        window_start = existing_otp.window_started_at or now
+        if window_start > now - timedelta(minutes=OTP_SEND_WINDOW_MINUTES):
+            if existing_otp.send_count >= OTP_SEND_LIMIT:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Too many codes requested. Try again later.",
+                )
+            existing_otp.send_count += 1
+        else:
+            existing_otp.send_count = 1
+            existing_otp.window_started_at = now
+    else:
+        existing_otp = OTP(
+            identifier=identifier,
+            code="",
+            send_count=1,
+            window_started_at=now,
+            expires_at=now + timedelta(minutes=OTP_EXPIRE_MINUTES),
+        )
+
+    code = generate_otp_code()
+    sent = await send_email_otp(identifier, code)
     if not sent:
-        raise HTTPException(status_code=500, detail="Failed to send verification email.")
-        
+        raise HTTPException(
+            status_code=503,
+            detail="Email service is unavailable. Please try again later.",
+        )
+
+    existing_otp.code = hash_otp(code)
+    existing_otp.attempts = 0
+    existing_otp.expires_at = now + timedelta(minutes=OTP_EXPIRE_MINUTES)
+    session.add(existing_otp)
+    session.commit()
+
     return {"message": "OTP sent successfully."}
 
+
 @router.post("/verify-otp", response_model=Token)
-def verify_otp(request: OTPVerify, session: Session = Depends(get_session)):
-    otp_entry = session.exec(select(OTP).where(OTP.identifier == request.identifier)).first()
-    if not otp_entry or otp_entry.code != request.code or datetime.utcnow() > otp_entry.expires_at:
+@limiter.limit("10/minute")
+def verify_otp(
+    request: Request,
+    payload: OTPVerify,
+    session: Session = Depends(get_session),
+):
+    identifier = payload.identifier.strip().lower()
+    otp_entry = session.exec(
+        select(OTP).where(OTP.identifier == identifier)
+    ).first()
+    if not otp_entry:
         raise HTTPException(status_code=400, detail="Invalid or expired OTP.")
-    
+
+    if datetime.utcnow() > otp_entry.expires_at:
+        session.delete(otp_entry)
+        session.commit()
+        raise HTTPException(status_code=400, detail="Invalid or expired OTP.")
+
+    if otp_entry.attempts >= OTP_MAX_ATTEMPTS:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many incorrect attempts. Request a new code.",
+        )
+
+    if not verify_otp_code(payload.code, otp_entry.code):
+        otp_entry.attempts += 1
+        session.add(otp_entry)
+        session.commit()
+        raise HTTPException(status_code=400, detail="Invalid or expired OTP.")
+
     session.delete(otp_entry)
     session.commit()
-    
-    identifier = request.identifier.strip().lower()
-    
+
     # Email only authentication
     user = session.exec(select(User).where(User.email == identifier)).first()
     if not user:
@@ -89,7 +152,12 @@ def verify_otp(request: OTPVerify, session: Session = Depends(get_session)):
     return {"access_token": access_token, "token_type": "bearer"}
 
 @router.post("/google-login", response_model=Token)
-async def google_login(login: GoogleLogin, session: Session = Depends(get_session)):
+@limiter.limit("10/minute")
+async def google_login(
+    request: Request,
+    login: GoogleLogin,
+    session: Session = Depends(get_session),
+):
     id_info = await verify_google_token(login.token)
     if not id_info:
         raise HTTPException(status_code=401, detail="Invalid Google token.")
@@ -203,16 +271,38 @@ async def upload_profile_image(
     current_user: User = Depends(get_current_user), 
     session: Session = Depends(get_session)
 ):
-    img_dir = Path("outputs/profiles")
-    img_dir.mkdir(parents=True, exist_ok=True)
-    
-    ext = file.filename.split(".")[-1]
-    filename = f"{uuid.uuid4()}.{ext}"
-    path = img_dir / filename
-    
-    with path.open("wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-    
+    data = await file.read(MAX_PROFILE_BYTES + 1)
+    if len(data) > MAX_PROFILE_BYTES:
+        raise HTTPException(status_code=413, detail="Profile image is too large.")
+    if not data:
+        raise HTTPException(status_code=400, detail="Profile image is empty.")
+
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            image.verify()
+        with Image.open(io.BytesIO(data)) as image:
+            if image.format not in {"JPEG", "PNG", "WEBP"}:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Only JPEG, PNG, and WebP images are allowed.",
+                )
+            has_alpha = "A" in image.getbands()
+            processed = image.convert("RGBA" if has_alpha else "RGB")
+            processed.thumbnail((1024, 1024))
+            output = io.BytesIO()
+            processed.save(output, format="WEBP", quality=85, method=6)
+    except HTTPException:
+        raise
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="Only JPEG, PNG, and WebP images are allowed.",
+        ) from exc
+
+    filename = f"{uuid.uuid4().hex}.webp"
+    storage_service.PROFILE_ROOT.mkdir(parents=True, exist_ok=True)
+    (storage_service.PROFILE_ROOT / filename).write_bytes(output.getvalue())
+
     current_user.profile_image = f"/static/profiles/{filename}"
     session.add(current_user)
     session.commit()
