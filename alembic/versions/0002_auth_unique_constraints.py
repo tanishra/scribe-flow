@@ -23,9 +23,9 @@ def _assert_no_duplicates(field: str) -> None:
         op.get_bind()
         .execute(
             sa.text(
-                f"select {field} from user "
-                f"where {field} is not null "
-                f"group by {field} having count(*) > 1"
+                f'select "{field}" from "user" '
+                f'where "{field}" is not null '
+                f'group by "{field}" having count(*) > 1'
             )
         )
         .fetchall()
