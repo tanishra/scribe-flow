@@ -32,10 +32,7 @@ interface UserData {
   credits_left: number;
   is_premium: boolean;
   is_active: boolean;
-  devto_api_key?: string;
-  hashnode_api_key?: string;
-  linkedin_access_token?: string;
-  linkedin_urn?: string;
+  integrations?: Record<string, { connected: boolean }>;
   created_at: string;
 }
 
@@ -290,10 +287,10 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                                             </td>
                                             <td className="p-4">
                                                 <div className="flex gap-2 text-white">
-                                                    {u.devto_api_key && <span className="w-6 h-6 bg-black rounded flex items-center justify-center text-[8px] font-black border border-white/10" title="Dev.to Connected">DEV</span>}
-                                                    {u.hashnode_api_key && <span className="w-6 h-6 bg-[#2942FF] rounded flex items-center justify-center border border-white/10" title="Hashnode Connected"><HashnodeIcon size="w-3 h-3" /></span>}
-                                                    {u.linkedin_access_token && <span className="w-6 h-6 bg-[#0077B5] rounded flex items-center justify-center border border-white/10" title="LinkedIn Connected"><Linkedin size="w-3 h-3" /></span>}
-                                                    {!u.devto_api_key && !u.hashnode_api_key && !u.linkedin_access_token && <span className="text-[10px] text-slate-600 font-bold uppercase tracking-widest">None</span>}
+                                                    {u.integrations?.devto?.connected && <span className="w-6 h-6 bg-black rounded flex items-center justify-center text-[8px] font-black border border-white/10" title="Dev.to Connected">DEV</span>}
+                                                    {u.integrations?.hashnode?.connected && <span className="w-6 h-6 bg-[#2942FF] rounded flex items-center justify-center border border-white/10" title="Hashnode Connected"><HashnodeIcon size="w-3 h-3" /></span>}
+                                                    {u.integrations?.linkedin?.connected && <span className="w-6 h-6 bg-[#0077B5] rounded flex items-center justify-center border border-white/10" title="LinkedIn Connected"><Linkedin size="w-3 h-3" /></span>}
+                                                    {!u.integrations?.devto?.connected && !u.integrations?.hashnode?.connected && !u.integrations?.linkedin?.connected && <span className="text-[10px] text-slate-600 font-bold uppercase tracking-widest">None</span>}
                                                 </div>
                                             </td>
                                             <td className="p-4">

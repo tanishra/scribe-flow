@@ -51,11 +51,11 @@ export function ProfilePage({ onBack }: { onBack: () => void }) {
         profession: user.profession || '',
         source: user.source || '',
         bio: user.bio || '',
-        devto_api_key: user.devto_api_key || '',
-        hashnode_api_key: user.hashnode_api_key || '',
-        hashnode_publication_id: user.hashnode_publication_id || '',
-        linkedin_access_token: user.linkedin_access_token || '',
-        linkedin_urn: user.linkedin_urn || '',
+        devto_api_key: '',
+        hashnode_api_key: '',
+        hashnode_publication_id: '',
+        linkedin_access_token: '',
+        linkedin_urn: '',
       });
     }
   }, [user]);
@@ -64,8 +64,31 @@ export function ProfilePage({ onBack }: { onBack: () => void }) {
     setLoading(true);
     setError(null);
     try {
-      await axios.patch(`${apiUrl}/api/v1/auth/profile`, data);
+      const payload: Record<string, string> = {
+        full_name: data.full_name,
+        gender: data.gender,
+        profession: data.profession,
+        source: data.source,
+        bio: data.bio,
+      };
+
+      // Credentials are write-only. Only send a field when the user typed a
+      // replacement; empty fields must not wipe an existing integration.
+      for (const key of ['devto_api_key', 'hashnode_api_key', 'hashnode_publication_id', 'linkedin_access_token', 'linkedin_urn'] as const) {
+        const value = data[key].trim();
+        if (value) payload[key] = value;
+      }
+
+      await axios.patch(`${apiUrl}/api/v1/auth/profile`, payload);
       await refreshUser();
+      setData(prev => ({
+        ...prev,
+        devto_api_key: '',
+        hashnode_api_key: '',
+        hashnode_publication_id: '',
+        linkedin_access_token: '',
+        linkedin_urn: '',
+      }));
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
     } catch (e: any) {
@@ -153,10 +176,8 @@ export function ProfilePage({ onBack }: { onBack: () => void }) {
                               <HelpCircle className="w-3 h-3" />
                               {showLinkedinGuide ? "Hide Tutorial" : "Setup Guide"}
                             </button>
-                            {user.linkedin_access_token && user.linkedin_urn ? (
+                            {user.integrations?.linkedin?.connected ? (
                                 <span className="text-[10px] bg-green-500/20 text-green-400 px-2 py-1 rounded font-black">CONNECTED</span>
-                            ) : (user.linkedin_access_token || user.linkedin_urn) ? (
-                                <span className="text-[10px] bg-orange-500/20 text-orange-400 px-2 py-1 rounded font-black">PARTIAL SETUP</span>
                             ) : (
                                 <span className="text-[10px] bg-white/5 text-slate-500 px-2 py-1 rounded font-black">DISCONNECTED</span>
                             )}
@@ -238,7 +259,7 @@ export function ProfilePage({ onBack }: { onBack: () => void }) {
                             type="password" 
                             name="li_token_unique" 
                             autoComplete="new-password" 
-                            placeholder="Paste Access Token here" 
+                            placeholder={user.integrations?.linkedin?.connected ? "Enter a new token to replace" : "Paste Access Token here"}
                             value={data.linkedin_access_token} 
                             onChange={e => setData({...data, linkedin_access_token: e.target.value})} 
                             className="w-full bg-black/40 border border-white/10 rounded-xl py-2.5 pl-10 pr-4 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50" 
@@ -250,7 +271,7 @@ export function ProfilePage({ onBack }: { onBack: () => void }) {
                             type="text" 
                             name="li_urn_unique" 
                             autoComplete="new-password" 
-                            placeholder="Paste Person ID here" 
+                            placeholder="Person ID (auto-fetched if omitted)"
                             value={data.linkedin_urn} 
                             onChange={e => setData({...data, linkedin_urn: e.target.value})} 
                             className="w-full bg-black/40 border border-white/10 rounded-xl py-2.5 pl-10 pr-4 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50" 
@@ -270,7 +291,7 @@ export function ProfilePage({ onBack }: { onBack: () => void }) {
                               <HelpCircle className="w-3 h-3" />
                               {showDevtoGuide ? "Hide Tutorial" : "How to find?"}
                             </button>
-                            {user.devto_api_key ? <span className="text-[10px] bg-green-500/20 text-green-400 px-2 py-1 rounded font-black">CONNECTED</span> : <span className="text-[10px] bg-white/5 text-slate-500 px-2 py-1 rounded font-black">DISCONNECTED</span>}
+                            {user.integrations?.devto?.connected ? <span className="text-[10px] bg-green-500/20 text-green-400 px-2 py-1 rounded font-black">CONNECTED</span> : <span className="text-[10px] bg-white/5 text-slate-500 px-2 py-1 rounded font-black">DISCONNECTED</span>}
                         </div>
                     </div>
 
@@ -304,7 +325,7 @@ export function ProfilePage({ onBack }: { onBack: () => void }) {
                       </div>
                     )}
 
-                    <div className="relative"><Key className="absolute left-3 top-3 w-4 h-4 text-slate-600" /><input type="password" name="devto_key" autoComplete="off" placeholder="Enter Dev.to API Key" value={data.devto_api_key} onChange={e => setData({...data, devto_api_key: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-xl py-2.5 pl-10 pr-4 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50" /></div>
+                    <div className="relative"><Key className="absolute left-3 top-3 w-4 h-4 text-slate-600" /><input type="password" name="devto_key" autoComplete="off" placeholder={user.integrations?.devto?.connected ? "Enter a new key to replace" : "Enter Dev.to API Key"} value={data.devto_api_key} onChange={e => setData({...data, devto_api_key: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-xl py-2.5 pl-10 pr-4 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50" /></div>
                 </div>
 
                 <div className="p-6 rounded-2xl bg-white/5 border border-white/10">
@@ -321,7 +342,7 @@ export function ProfilePage({ onBack }: { onBack: () => void }) {
                               <HelpCircle className="w-3 h-3" />
                               {showHashnodeGuide ? "Close Guide" : "How to find?"}
                             </button>
-                            {user.hashnode_api_key && user.hashnode_publication_id ? <span className="text-[10px] bg-green-500/20 text-green-400 px-2 py-1 rounded font-black">CONNECTED</span> : <span className="text-[10px] bg-white/5 text-slate-500 px-2 py-1 rounded font-black">DISCONNECTED</span>}
+                            {user.integrations?.hashnode?.connected ? <span className="text-[10px] bg-green-500/20 text-green-400 px-2 py-1 rounded font-black">CONNECTED</span> : <span className="text-[10px] bg-white/5 text-slate-500 px-2 py-1 rounded font-black">DISCONNECTED</span>}
                         </div>
                     </div>
 
@@ -354,7 +375,7 @@ export function ProfilePage({ onBack }: { onBack: () => void }) {
                     )}
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="relative"><Key className="absolute left-3 top-3 w-4 h-4 text-slate-600" /><input type="password" name="hashnode_token" autoComplete="off" placeholder="Personal Access Token" value={data.hashnode_api_key} onChange={e => setData({...data, hashnode_api_key: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-xl py-2.5 pl-10 pr-4 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50" /></div>
+                        <div className="relative"><Key className="absolute left-3 top-3 w-4 h-4 text-slate-600" /><input type="password" name="hashnode_token" autoComplete="off" placeholder={user.integrations?.hashnode?.connected ? "Enter a new token to replace" : "Personal Access Token"} value={data.hashnode_api_key} onChange={e => setData({...data, hashnode_api_key: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-xl py-2.5 pl-10 pr-4 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50" /></div>
                         <div className="relative"><BookOpen className="absolute left-3 top-3 w-4 h-4 text-slate-600" /><input type="text" name="hashnode_pub" autoComplete="off" placeholder="Publication ID" value={data.hashnode_publication_id} onChange={e => setData({...data, hashnode_publication_id: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-xl py-2.5 pl-10 pr-4 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50" /></div>
                     </div>
                 </div>

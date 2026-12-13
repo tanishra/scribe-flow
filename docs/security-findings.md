@@ -6,9 +6,9 @@ Source: [`Review.md`](../Review.md) §8. Update the status and add a PR link as 
 
 | ID | Severity | Finding | Week | Status | PR / notes |
 |---|---|---|---|---|---|
-| S1 | P0 | `mock` login bypass | 1 | Open | |
-| S2 | P0 | Google token audience and `email_verified` not checked | 1 | Open | |
-| S3 | P1 | Integration tokens and password hash returned by APIs | 1, 5 | Open | |
+| S1 | P0 | `mock` login bypass | 1 | Fixed (Week 1) | Branch removed; regression test added |
+| S2 | P0 | Google token audience and `email_verified` not checked | 1 | Fixed (Week 1) | Audience, issuer, and verified-email checks added |
+| S3 | P1 | Integration tokens and password hash returned by APIs | 1, 5 | Fixed (Week 1) | `UserOut`/`AdminUserOut` return only integration status; Week 5 vault remains |
 | S4 | P0 | Payment plan tampering | 2 | Open | |
 | S5 | P0 | Payment replay | 2 | Open | |
 | S6 | P1 | Blog filename collisions | 3, 9 | Open | |
@@ -18,7 +18,7 @@ Source: [`Review.md`](../Review.md) §8. Update the status and add a PR link as 
 | S10 | P1 | OTP logged when SMTP is missing | 4 | Open | |
 | S11 | P1 | Synchronous SMTP in async handlers | 4 | Open | |
 | S12 | P1 | Seven-day JWT in `localStorage` | 5 | Open | |
-| S13 | P1 | Email and Google ID not unique | 1 | Open | |
+| S13 | P1 | Email and Google ID not unique | 1 | Fixed (Week 1) | Unique indexes + `0002_auth_unique` migration + dedupe script |
 | S14 | P1 | `ENCRYPTION_KEY` not enforced at startup | 1, 5 | Fixed (Week 0) | Settings require a valid Fernet key in staging/production |
 | S15 | P1 | Plaintext fallback on decryption failure | 5 | Open | |
 | S16 | P1 | Public status and stream endpoints | 3, 7 | Open | |

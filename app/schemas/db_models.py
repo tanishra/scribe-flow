@@ -37,8 +37,8 @@ class EncryptedString(TypeDecorator):
 
 class User(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
-    email: Optional[str] = Field(default=None, index=True)
-    google_id: Optional[str] = Field(default=None, index=True)
+    email: Optional[str] = Field(default=None, index=True, unique=True)
+    google_id: Optional[str] = Field(default=None, index=True, unique=True)
     full_name: Optional[str] = Field(default=None)
     
     gender: Optional[str] = Field(default=None)

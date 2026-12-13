@@ -4,12 +4,14 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from ..database import get_session
 from ..dependencies import get_current_user
 from ..schemas.auth_models import (
     GoogleLogin,
+    IntegrationStatus,
     OTPRequest,
     OTPVerify,
     Token,
@@ -19,9 +21,11 @@ from ..schemas.auth_models import (
 from ..schemas.db_models import OTP, User
 from ..services.auth_service import (
     ACCESS_TOKEN_EXPIRE_MINUTES,
+    build_user_out,
     create_access_token,
     generate_otp_code,
     send_email_otp,
+    user_integrations,
     verify_google_token,
 )
 from ..services.logging_service import logger
@@ -66,9 +70,18 @@ def verify_otp(request: OTPVerify, session: Session = Depends(get_session)):
     if not user:
         user = User(email=identifier, credits_left=3)
         session.add(user)
-        session.commit()
-        session.refresh(user)
-    
+        try:
+            session.commit()
+            session.refresh(user)
+        except IntegrityError as exc:
+            # Another request created the same user between our select and insert.
+            session.rollback()
+            user = session.exec(select(User).where(User.email == identifier)).first()
+            if not user:
+                raise HTTPException(
+                    status_code=409, detail="Account could not be created."
+                ) from exc
+
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Your account has been disabled.")
             
@@ -77,32 +90,71 @@ def verify_otp(request: OTPVerify, session: Session = Depends(get_session)):
 
 @router.post("/google-login", response_model=Token)
 async def google_login(login: GoogleLogin, session: Session = Depends(get_session)):
-    email, name, google_id = None, None, None
-    if "mock" in login.token:
-         parts = login.token.split(":")
-         email = parts[1].lower() if len(parts) > 1 else "mock_user@gmail.com"
-         name, google_id = "Mock User", "mock_id_123"
-    else:
-        id_info = await verify_google_token(login.token)
-        if not id_info: raise HTTPException(status_code=400, detail="Invalid Google Token")
-        email, name, google_id = id_info.get("email").lower(), id_info.get("name"), id_info.get("sub")
+    id_info = await verify_google_token(login.token)
+    if not id_info:
+        raise HTTPException(status_code=401, detail="Invalid Google token.")
+
+    email = (id_info.get("email") or "").strip().lower()
+    google_id = id_info.get("sub")
+    if not email or not google_id:
+        raise HTTPException(status_code=401, detail="Google token is missing required claims.")
 
     user = session.exec(select(User).where(User.email == email)).first()
     if not user:
-        user = User(email=email, full_name=name, google_id=google_id, credits_left=3)
+        user = User(
+            email=email,
+            full_name=id_info.get("name"),
+            google_id=google_id,
+            credits_left=3,
+        )
         session.add(user)
-        session.commit()
-        session.refresh(user)
-    
+        try:
+            session.commit()
+            session.refresh(user)
+        except IntegrityError as exc:
+            session.rollback()
+            user = session.exec(select(User).where(User.email == email)).first()
+            if not user:
+                raise HTTPException(
+                    status_code=409, detail="Account could not be created."
+                ) from exc
+    elif user.google_id and user.google_id != google_id:
+        raise HTTPException(
+            status_code=409,
+            detail="This email is already linked to a different Google account.",
+        )
+    elif not user.google_id:
+        user.google_id = google_id
+        session.add(user)
+        try:
+            session.commit()
+            session.refresh(user)
+        except IntegrityError as exc:
+            session.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="This Google account is already linked to another user.",
+            ) from exc
+
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Your account has been disabled.")
-        
-    access_token = create_access_token(data={"sub": str(user.id)}, expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
+
+    access_token = create_access_token(
+        data={"sub": str(user.id)},
+        expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
+    )
     return {"access_token": access_token, "token_type": "bearer"}
+
+
+@router.get("/integrations", response_model=dict[str, IntegrationStatus])
+def list_integrations(current_user: User = Depends(get_current_user)):
+    """Return only safe connection status; never the stored credentials."""
+    return user_integrations(current_user)
+
 
 @router.get("/me", response_model=UserOut)
 def read_users_me(current_user: User = Depends(get_current_user)):
-    return current_user
+    return build_user_out(current_user)
 
 @router.patch("/profile", response_model=UserOut)
 async def update_profile(
@@ -125,14 +177,25 @@ async def update_profile(
             logger.error(f"Failed to auto-fetch LinkedIn URN: {e}")
             # We don't raise error here, just let the user save the token at least
 
+    credential_fields = {
+        "devto_api_key",
+        "hashnode_api_key",
+        "hashnode_publication_id",
+        "medium_token",
+        "linkedin_access_token",
+        "linkedin_urn",
+    }
     for key, value in update_data.items():
+        # An explicitly empty credential clears it; the UI omits untouched fields.
+        if key in credential_fields and value == "":
+            value = None
         setattr(current_user, key, value)
-    
+
     current_user.updated_at = datetime.utcnow()
     session.add(current_user)
     session.commit()
     session.refresh(current_user)
-    return current_user
+    return build_user_out(current_user)
 
 @router.post("/profile-image", response_model=UserOut)
 async def upload_profile_image(
@@ -154,4 +217,4 @@ async def upload_profile_image(
     session.add(current_user)
     session.commit()
     session.refresh(current_user)
-    return current_user
+    return build_user_out(current_user)

@@ -7,7 +7,9 @@ from sqlmodel import Session, func, select
 
 from ..database import get_session
 from ..dependencies import get_current_user
+from ..schemas.auth_models import AdminUserOut
 from ..schemas.db_models import Blog, Feedback, Transaction, User
+from ..services.auth_service import build_admin_user_out
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -93,9 +95,10 @@ async def get_growth_data(session: Session = Depends(get_session), _ = Depends(c
         })
     return growth
 
-@router.get("/users", response_model=List[User])
+@router.get("/users", response_model=List[AdminUserOut])
 async def list_users(session: Session = Depends(get_session), _ = Depends(check_admin)):
-    return session.exec(select(User).order_by(User.created_at.desc())).all()
+    users = session.exec(select(User).order_by(User.created_at.desc())).all()
+    return [build_admin_user_out(user) for user in users]
 
 @router.post("/users/{user_id}/credits")
 async def update_user_credits(
