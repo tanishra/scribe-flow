@@ -6,7 +6,7 @@ from ..database import get_session
 from ..dependencies import get_current_user
 from ..rate_limit import limiter
 from ..schemas.db_models import PaymentOrder, User
-from ..services import payment_service
+from ..services import audit_service, payment_service
 from ..services.logging_service import logger
 from ..settings import get_settings
 
@@ -79,6 +79,20 @@ async def verify_payment(
     except payment_service.PaymentError as exc:
         _raise_payment_error(exc)
 
+    if not result.already_processed:
+        audit_service.record(
+            session,
+            actor_id=current_user.id,
+            action="payment.credits_granted",
+            target_type="payment_order",
+            target_id=req.razorpay_order_id,
+            metadata={
+                "payment_id": req.razorpay_payment_id,
+                "credits": result.transaction.credits_added,
+            },
+        )
+        session.commit()
+
     return {
         "status": "success",
         "message": "Payment verified and credits added.",
@@ -115,6 +129,17 @@ async def razorpay_webhook(request: Request, session: Session = Depends(get_sess
     except Exception as exc:
         logger.error("Unhandled webhook error: %s", exc)
         raise HTTPException(status_code=500, detail="Webhook processing failed.") from exc
+
+    if not already_processed:
+        audit_service.record(
+            session,
+            actor_id=None,
+            action="payment.webhook_processed",
+            target_type="payment_event",
+            target_id=event.provider_event_id,
+            metadata={"event_type": event.event_type},
+        )
+        session.commit()
 
     return {
         "status": "ok",

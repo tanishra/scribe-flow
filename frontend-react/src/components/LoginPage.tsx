@@ -34,11 +34,11 @@ export function LoginPage() {
     setLoading(true);
     setError('');
     try {
-      const res = await axios.post(`${apiUrl}/api/v1/auth/verify-otp`, {
+      await axios.post(`${apiUrl}/api/v1/auth/verify-otp`, {
         identifier: email,
         code: otp
       });
-      login(res.data.access_token);
+      await login();
     } catch (err: any) {
       setError(err.response?.data?.detail || 'Invalid OTP.');
     } finally {
@@ -50,10 +50,10 @@ export function LoginPage() {
     setLoading(true);
     try {
       // The standard GoogleLogin component returns 'credential' which is the ID Token
-      const res = await axios.post(`${apiUrl}/api/v1/auth/google-login`, {
+      await axios.post(`${apiUrl}/api/v1/auth/google-login`, {
         token: response.credential
       });
-      login(res.data.access_token);
+      await login();
     } catch (err) {
       setError('Google Login failed.');
     } finally {

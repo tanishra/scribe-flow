@@ -7,8 +7,8 @@ from sqlmodel import Session, func, select
 from ..database import get_session
 from ..dependencies import get_current_user
 from ..schemas.auth_models import AdminUserOut
-from ..schemas.db_models import Blog, Feedback, Transaction, User
-from ..services import storage_service
+from ..schemas.db_models import AuditLog, Blog, Feedback, Transaction, User
+from ..services import audit_service, session_service, storage_service
 from ..services.auth_service import build_admin_user_out
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -96,37 +96,69 @@ async def get_growth_data(session: Session = Depends(get_session), _ = Depends(c
     return growth
 
 @router.get("/users", response_model=List[AdminUserOut])
-async def list_users(session: Session = Depends(get_session), _ = Depends(check_admin)):
+async def list_users(
+    session: Session = Depends(get_session),
+    _: User = Depends(check_admin),
+):
     users = session.exec(select(User).order_by(User.created_at.desc())).all()
-    return [build_admin_user_out(user) for user in users]
+    return [build_admin_user_out(user, session) for user in users]
 
 @router.post("/users/{user_id}/credits")
 async def update_user_credits(
-    user_id: int, 
-    credits: int = Query(...), 
-    session: Session = Depends(get_session), 
-    _ = Depends(check_admin)
+    user_id: int,
+    credits: int = Query(..., ge=0),
+    session: Session = Depends(get_session),
+    current_admin: User = Depends(check_admin),
 ):
     """Admin only: Manually update a user's credit balance."""
     user = session.get(User, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    
+
+    previous = user.credits_left
     user.credits_left = credits
     session.add(user)
+    audit_service.record(
+        session,
+        actor_id=current_admin.id,
+        action="admin.credits_changed",
+        target_type="user",
+        target_id=user.id,
+        metadata={"before": previous, "after": credits},
+    )
     session.commit()
     return {"status": "success", "message": f"Credits updated to {credits}"}
 
 @router.delete("/users/{user_id}")
-async def toggle_user_status(user_id: int, session: Session = Depends(get_session), _ = Depends(check_admin)):
+async def toggle_user_status(
+    user_id: int,
+    session: Session = Depends(get_session),
+    current_admin: User = Depends(check_admin),
+):
     """Soft Delete: Mark user as inactive instead of deleting history."""
     user = session.get(User, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    
-    # Toggle active status
+
     user.is_active = not user.is_active
     session.add(user)
+
+    revoked = 0
+    if not user.is_active:
+        revoked = session_service.revoke_all_for_user(
+            session,
+            user.id or 0,
+            commit=False,
+        )
+
+    audit_service.record(
+        session,
+        actor_id=current_admin.id,
+        action="admin.user_deactivated" if not user.is_active else "admin.user_activated",
+        target_type="user",
+        target_id=user.id,
+        metadata={"sessions_revoked": revoked},
+    )
     session.commit()
     status = "Deactivated" if not user.is_active else "Activated"
     return {"status": "success", "message": f"User account {status}."}
@@ -165,18 +197,38 @@ async def update_blog_status(
     job_id: str,
     status: str = Query(...),
     session: Session = Depends(get_session),
-    _ = Depends(check_admin)
+    current_admin: User = Depends(check_admin),
 ):
     """Admin only: Manually update a blog's generation status."""
     db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
     if not db_blog:
         raise HTTPException(status_code=404, detail="Blog not found")
-    
+
+    previous = db_blog.status
     db_blog.status = status
     db_blog.updated_at = datetime.utcnow()
     session.add(db_blog)
+    audit_service.record(
+        session,
+        actor_id=current_admin.id,
+        action="admin.blog_status_changed",
+        target_type="blog",
+        target_id=db_blog.job_id,
+        metadata={"before": previous, "after": status},
+    )
     session.commit()
     return {"status": "success", "message": f"Blog status updated to {status}"}
+
+
+@router.get("/audit", response_model=List[AuditLog])
+async def list_audit_log(
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    session: Session = Depends(get_session),
+    _: User = Depends(check_admin),
+):
+    """Read the append-only audit trail, newest first."""
+    return audit_service.list_entries(session, limit=limit, offset=offset)
 
 @router.get("/feedback", response_model=List[Feedback])
 async def list_feedback(session: Session = Depends(get_session), _ = Depends(check_admin)):

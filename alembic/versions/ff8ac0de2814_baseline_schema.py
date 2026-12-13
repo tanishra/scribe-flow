@@ -11,7 +11,6 @@ from alembic import op
 import sqlalchemy as sa
 import sqlmodel
 
-import app.schemas.db_models  # noqa: F401  (custom EncryptedString type)
 
 
 # revision identifiers, used by Alembic.
@@ -59,11 +58,11 @@ def upgrade() -> None:
     sa.Column('password_hash', sqlmodel.sql.sqltypes.AutoString(), nullable=True),
     sa.Column('credits_left', sa.Integer(), nullable=False),
     sa.Column('is_premium', sa.Boolean(), nullable=False),
-    sa.Column('devto_api_key', app.schemas.db_models.EncryptedString(), nullable=True),
-    sa.Column('hashnode_api_key', app.schemas.db_models.EncryptedString(), nullable=True),
+    sa.Column('devto_api_key', sa.String(), nullable=True),
+    sa.Column('hashnode_api_key', sa.String(), nullable=True),
     sa.Column('hashnode_publication_id', sqlmodel.sql.sqltypes.AutoString(), nullable=True),
-    sa.Column('medium_token', app.schemas.db_models.EncryptedString(), nullable=True),
-    sa.Column('linkedin_access_token', app.schemas.db_models.EncryptedString(), nullable=True),
+    sa.Column('medium_token', sa.String(), nullable=True),
+    sa.Column('linkedin_access_token', sa.String(), nullable=True),
     sa.Column('linkedin_urn', sqlmodel.sql.sqltypes.AutoString(), nullable=True),
     sa.Column('created_at', sa.DateTime(), nullable=False),
     sa.Column('updated_at', sa.DateTime(), nullable=False),

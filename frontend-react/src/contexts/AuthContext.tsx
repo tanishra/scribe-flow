@@ -26,10 +26,9 @@ interface User {
 
 interface AuthContextType {
   user: User | null;
-  token: string | null;
   isLoading: boolean;
-  login: (token: string) => void;
-  logout: () => void;
+  login: () => Promise<void>;
+  logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
 
@@ -43,45 +42,101 @@ export const getApiUrl = () => {
     return import.meta.env.DEV ? 'http://localhost:8000' : '';
 };
 
+const API_URL = getApiUrl();
+
+// The browser sends the httpOnly access and refresh cookies; JavaScript never
+// sees or stores a token. Remove any token left by older releases.
+try {
+  localStorage.removeItem('token');
+} catch {
+  // Storage can be blocked by the browser; cookie auth still works.
+}
+axios.defaults.withCredentials = true;
+
+const AUTH_EXPIRED_EVENT = 'auth:expired';
+const NO_REFRESH_URLS = [
+  '/auth/refresh',
+  '/auth/logout',
+  '/auth/send-otp',
+  '/auth/verify-otp',
+  '/auth/google-login',
+];
+
+let refreshPromise: Promise<void> | null = null;
+
+const refreshSession = (): Promise<void> => {
+  if (!refreshPromise) {
+    refreshPromise = axios
+      .post(`${API_URL}/api/v1/auth/refresh`)
+      .then(() => undefined)
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+};
+
+axios.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const config = error.config as (typeof error.config & { _retried?: boolean }) | undefined;
+    const status = error.response?.status;
+    const url = String(config?.url || '');
+    const canRefresh = status === 401
+      && config
+      && !config._retried
+      && !NO_REFRESH_URLS.some((path) => url.includes(path));
+
+    if (canRefresh) {
+      config._retried = true;
+      try {
+        await refreshSession();
+        return axios(config);
+      } catch {
+        window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(localStorage.getItem('token'));
   const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    if (token) {
-      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-      refreshUser().finally(() => setIsLoading(false));
-    } else {
-      delete axios.defaults.headers.common['Authorization'];
-      setIsLoading(false);
-    }
-  }, [token]);
 
   const refreshUser = async () => {
     try {
-      const apiUrl = getApiUrl();
-      const res = await axios.get(`${apiUrl}/api/v1/auth/me`);
+      const res = await axios.get(`${API_URL}/api/v1/auth/me`);
       setUser(res.data);
     } catch (e) {
-      console.error("Failed to fetch user", e);
-      logout();
+      setUser(null);
     }
   };
 
-  const login = (newToken: string) => {
-    localStorage.setItem('token', newToken);
-    setToken(newToken);
+  useEffect(() => {
+    refreshUser().finally(() => setIsLoading(false));
+
+    const handleExpired = () => setUser(null);
+    window.addEventListener(AUTH_EXPIRED_EVENT, handleExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleExpired);
+  }, []);
+
+  const login = async () => {
+    await refreshUser();
   };
 
-  const logout = () => {
-    localStorage.removeItem('token');
-    setToken(null);
-    setUser(null);
+  const logout = async () => {
+    try {
+      await axios.post(`${API_URL}/api/v1/auth/logout`);
+    } catch {
+      // The cookie may already be gone; local state still clears.
+    } finally {
+      setUser(null);
+    }
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, login, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, isLoading, login, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

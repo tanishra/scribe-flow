@@ -2,7 +2,7 @@ import io
 import uuid
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
@@ -15,20 +15,19 @@ from ..schemas.auth_models import (
     IntegrationStatus,
     OTPRequest,
     OTPVerify,
+    SessionOut,
     Token,
     UserOut,
     UserProfileUpdate,
 )
 from ..schemas.db_models import OTP, User
-from ..services import storage_service
+from ..services import audit_service, credential_service, session_service, storage_service
 from ..services.auth_service import (
-    ACCESS_TOKEN_EXPIRE_MINUTES,
     build_user_out,
-    create_access_token,
+    decode_access_token,
     generate_otp_code,
     hash_otp,
     send_email_otp,
-    user_integrations,
     verify_google_token,
     verify_otp_code,
 )
@@ -41,6 +40,62 @@ OTP_MAX_ATTEMPTS = 5
 OTP_SEND_LIMIT = 3
 OTP_SEND_WINDOW_MINUTES = 15
 MAX_PROFILE_BYTES = 5 * 1024 * 1024
+
+_SECRET_FIELDS = {
+    "devto_api_key": "devto",
+    "hashnode_api_key": "hashnode",
+    "medium_token": "medium",
+    "linkedin_access_token": "linkedin",
+}
+_CONFIG_FIELDS = {
+    "hashnode_publication_id": ("hashnode", "publication_id"),
+    "linkedin_urn": ("linkedin", "urn"),
+}
+
+
+def _request_token(request: Request) -> str | None:
+    authorization = request.headers.get("Authorization", "")
+    if authorization.startswith("Bearer "):
+        return authorization.removeprefix("Bearer ").strip()
+    return request.cookies.get(session_service.ACCESS_COOKIE_NAME)
+
+
+def _current_session_id(request: Request) -> str | None:
+    token = _request_token(request)
+    if not token:
+        return None
+    payload = decode_access_token(token)
+    if not payload:
+        return None
+    return str(payload["sid"]) if payload.get("sid") else None
+
+
+def _begin_session(
+    response: Response,
+    session: Session,
+    user: User,
+    request: Request,
+) -> str:
+    auth_session, refresh_token = session_service.create_session(
+        session,
+        user.id or 0,
+        request,
+    )
+    access_token = session_service.issue_access_token(
+        user.id or 0,
+        auth_session.id,
+    )
+    audit_service.record(
+        session,
+        actor_id=user.id,
+        action="session.created",
+        target_type="session",
+        target_id=auth_session.id,
+        metadata={"ip": auth_session.ip},
+    )
+    session.commit()
+    session_service.set_auth_cookies(response, access_token, refresh_token)
+    return access_token
 
 
 @router.post("/send-otp")
@@ -98,6 +153,7 @@ async def send_otp(
 @limiter.limit("10/minute")
 def verify_otp(
     request: Request,
+    response: Response,
     payload: OTPVerify,
     session: Session = Depends(get_session),
 ):
@@ -147,14 +203,15 @@ def verify_otp(
 
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Your account has been disabled.")
-            
-    access_token = create_access_token(data={"sub": str(user.id)}, expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
+
+    access_token = _begin_session(response, session, user, request)
     return {"access_token": access_token, "token_type": "bearer"}
 
 @router.post("/google-login", response_model=Token)
 @limiter.limit("10/minute")
 async def google_login(
     request: Request,
+    response: Response,
     login: GoogleLogin,
     session: Session = Depends(get_session),
 ):
@@ -207,22 +264,167 @@ async def google_login(
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Your account has been disabled.")
 
-    access_token = create_access_token(
-        data={"sub": str(user.id)},
-        expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
-    )
+    access_token = _begin_session(response, session, user, request)
     return {"access_token": access_token, "token_type": "bearer"}
 
 
+@router.post("/refresh", response_model=Token)
+@limiter.limit("60/minute")
+def refresh_session(
+    request: Request,
+    response: Response,
+    session: Session = Depends(get_session),
+):
+    """Rotate the refresh token and issue a new short-lived access token."""
+    refresh_token = request.cookies.get(session_service.REFRESH_COOKIE_NAME)
+    auth_session = session_service.get_active_by_refresh_token(session, refresh_token)
+    if not auth_session:
+        session_service.clear_auth_cookies(response)
+        raise HTTPException(status_code=401, detail="Session expired. Please sign in again.")
+
+    user = session.get(User, auth_session.user_id)
+    if not user or not user.is_active:
+        session_service.revoke_session(session, auth_session)
+        audit_service.record(
+            session,
+            actor_id=auth_session.user_id,
+            action="session.refresh_denied",
+            target_type="session",
+            target_id=auth_session.id,
+            metadata={"reason": "inactive_user"},
+        )
+        session.commit()
+        session_service.clear_auth_cookies(response)
+        raise HTTPException(status_code=401, detail="Session expired. Please sign in again.")
+
+    new_refresh_token = session_service.rotate_session(
+        session,
+        auth_session,
+        commit=False,
+    )
+    access_token = session_service.issue_access_token(user.id or 0, auth_session.id)
+    audit_service.record(
+        session,
+        actor_id=user.id,
+        action="session.refreshed",
+        target_type="session",
+        target_id=auth_session.id,
+    )
+    session.commit()
+    session_service.set_auth_cookies(response, access_token, new_refresh_token)
+    return {"access_token": access_token, "token_type": "bearer"}
+
+
+@router.post("/logout")
+def logout(
+    request: Request,
+    response: Response,
+    session: Session = Depends(get_session),
+):
+    """Revoke the current session server-side and clear both cookies."""
+    refresh_token = request.cookies.get(session_service.REFRESH_COOKIE_NAME)
+    auth_session = session_service.get_active_by_refresh_token(session, refresh_token)
+
+    if not auth_session:
+        token = _request_token(request)
+        payload = decode_access_token(token) if token else None
+        if payload and payload.get("sid") and payload.get("sub"):
+            try:
+                user_id = int(payload["sub"])
+            except (TypeError, ValueError):
+                user_id = 0
+            if user_id:
+                auth_session = session_service.get_session_for_user(
+                    session,
+                    str(payload["sid"]),
+                    user_id,
+                )
+
+    if auth_session and auth_session.revoked_at is None:
+        session_service.revoke_session(session, auth_session)
+        audit_service.record(
+            session,
+            actor_id=auth_session.user_id,
+            action="session.revoked",
+            target_type="session",
+            target_id=auth_session.id,
+            metadata={"reason": "logout"},
+        )
+        session.commit()
+
+    session_service.clear_auth_cookies(response)
+    return {"message": "Logged out."}
+
+
+@router.get("/sessions", response_model=list[SessionOut])
+def list_sessions(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    current_session_id = _current_session_id(request)
+    return [
+        SessionOut(
+            id=auth_session.id,
+            user_agent=auth_session.user_agent,
+            ip=auth_session.ip,
+            created_at=auth_session.created_at,
+            last_used_at=auth_session.last_used_at,
+            expires_at=auth_session.expires_at,
+            current=auth_session.id == current_session_id,
+        )
+        for auth_session in session_service.list_active_for_user(
+            session,
+            current_user.id or 0,
+        )
+    ]
+
+
+@router.delete("/sessions/{session_id}")
+def revoke_session(
+    session_id: str,
+    request: Request,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    if not session_service.revoke_for_user(
+        session,
+        current_user.id or 0,
+        session_id,
+    ):
+        raise HTTPException(status_code=404, detail="Session not found.")
+
+    audit_service.record(
+        session,
+        actor_id=current_user.id,
+        action="session.revoked",
+        target_type="session",
+        target_id=session_id,
+        metadata={"reason": "user_request"},
+    )
+    session.commit()
+
+    if session_id == _current_session_id(request):
+        session_service.clear_auth_cookies(response)
+    return {"status": "success", "message": "Session revoked."}
+
+
 @router.get("/integrations", response_model=dict[str, IntegrationStatus])
-def list_integrations(current_user: User = Depends(get_current_user)):
+def list_integrations(
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
     """Return only safe connection status; never the stored credentials."""
-    return user_integrations(current_user)
+    return credential_service.status_map(session, current_user.id or 0)
 
 
 @router.get("/me", response_model=UserOut)
-def read_users_me(current_user: User = Depends(get_current_user)):
-    return build_user_out(current_user)
+def read_users_me(
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    return build_user_out(current_user, session)
 
 @router.patch("/profile", response_model=UserOut)
 async def update_profile(
@@ -231,39 +433,87 @@ async def update_profile(
     session: Session = Depends(get_session)
 ):
     update_data = data.model_dump(exclude_unset=True)
-    
-    # AUTO-FETCH LINKEDIN URN
-    # If user provided a token but no URN, or a NEW token, fetch it automatically
-    new_li_token = update_data.get("linkedin_access_token")
-    if new_li_token and (not current_user.linkedin_urn or new_li_token != current_user.linkedin_access_token):
+
+    credential_updates = {
+        key: update_data.pop(key)
+        for key in list(update_data)
+        if key in _SECRET_FIELDS or key in _CONFIG_FIELDS
+    }
+
+    # Auto-fetch the LinkedIn person URN when a new token is supplied without
+    # one. A failure is non-fatal; the token is still saved and the user can
+    # paste the URN manually.
+    new_li_token = credential_updates.get("linkedin_access_token")
+    if new_li_token and not credential_updates.get("linkedin_urn"):
         try:
             from ..services.linkedin_service import LinkedInService
-            auto_urn = await LinkedInService.get_user_urn(new_li_token)
-            update_data["linkedin_urn"] = auto_urn
-            logger.info(f"Auto-fetched LinkedIn URN for user {current_user.id}: {auto_urn}")
-        except Exception as e:
-            logger.error(f"Failed to auto-fetch LinkedIn URN: {e}")
-            # We don't raise error here, just let the user save the token at least
 
-    credential_fields = {
-        "devto_api_key",
-        "hashnode_api_key",
-        "hashnode_publication_id",
-        "medium_token",
-        "linkedin_access_token",
-        "linkedin_urn",
-    }
+            credential_updates["linkedin_urn"] = await LinkedInService.get_user_urn(
+                new_li_token
+            )
+        except Exception as exc:
+            logger.error("Failed to auto-fetch LinkedIn URN: %s", exc)
+
     for key, value in update_data.items():
-        # An explicitly empty credential clears it; the UI omits untouched fields.
-        if key in credential_fields and value == "":
-            value = None
         setattr(current_user, key, value)
 
     current_user.updated_at = datetime.utcnow()
     session.add(current_user)
     session.commit()
     session.refresh(current_user)
-    return build_user_out(current_user)
+
+    for secret_field, provider in _SECRET_FIELDS.items():
+        if secret_field not in credential_updates:
+            continue
+        secret = credential_updates[secret_field]
+        if not secret:
+            credential_service.delete_credential(
+                session,
+                user_id=current_user.id or 0,
+                provider=provider,
+                actor_id=current_user.id,
+            )
+            continue
+
+        config = {}
+        for config_field, (config_provider, config_key) in _CONFIG_FIELDS.items():
+            if config_provider != provider:
+                continue
+            value = credential_updates.get(config_field)
+            if value:
+                config[config_key] = value
+        try:
+            credential_service.set_credential(
+                session,
+                user_id=current_user.id or 0,
+                provider=provider,
+                secret=secret,
+                config=config,
+                actor_id=current_user.id,
+            )
+        except credential_service.CredentialError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    for config_field, (provider, config_key) in _CONFIG_FIELDS.items():
+        secret_field = next(
+            (field for field, provider_name in _SECRET_FIELDS.items() if provider_name == provider),
+            None,
+        )
+        if config_field not in credential_updates or (
+            secret_field and secret_field in credential_updates
+        ):
+            continue
+        value = credential_updates[config_field]
+        if value:
+            credential_service.update_config(
+                session,
+                user_id=current_user.id or 0,
+                provider=provider,
+                updates={config_key: value},
+                actor_id=current_user.id,
+            )
+
+    return build_user_out(current_user, session)
 
 @router.post("/profile-image", response_model=UserOut)
 async def upload_profile_image(
@@ -307,4 +557,4 @@ async def upload_profile_image(
     session.add(current_user)
     session.commit()
     session.refresh(current_user)
-    return build_user_out(current_user)
+    return build_user_out(current_user, session)

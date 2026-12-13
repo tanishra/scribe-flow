@@ -67,3 +67,21 @@ def test_production_rejects_sqlite() -> None:
 def test_production_rejects_insecure_public_urls() -> None:
     with pytest.raises(ValidationError):
         Settings(**_production_kwargs(public_app_url="http://app.example.com"))
+
+
+def test_production_rejects_wildcard_origins() -> None:
+    with pytest.raises(ValidationError):
+        Settings(**_production_kwargs(allowed_origins="*"))
+
+
+def test_cookie_security_defaults_by_environment() -> None:
+    test_settings = Settings(_env_file=None, environment="test")
+    production_settings = Settings(**_production_kwargs())
+
+    assert test_settings.cookies_secure is False
+    assert production_settings.cookies_secure is True
+    assert Settings(
+        _env_file=None,
+        environment="test",
+        cookie_domain="",
+    ).cookie_domain is None

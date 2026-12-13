@@ -1,13 +1,21 @@
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlmodel import Session, select
 
 from .database import get_session
 from .schemas.db_models import Blog, User
+from .services import session_service
 from .services.auth_service import decode_access_token
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/token")
 oauth2_scheme_optional = OAuth2PasswordBearer(tokenUrl="auth/token", auto_error=False)
+
+
+def get_access_token(
+    request: Request,
+    bearer_token: str | None = Depends(oauth2_scheme_optional),
+) -> str | None:
+    """Accept an Authorization header (API clients) or the access cookie."""
+    return bearer_token or request.cookies.get(session_service.ACCESS_COOKIE_NAME)
 
 
 def _credentials_exception() -> HTTPException:
@@ -22,19 +30,36 @@ def _user_from_token(token: str, session: Session) -> User | None:
     payload = decode_access_token(token)
     if payload is None:
         return None
+    if payload.get("scope") == "stream" or payload.get("type") == "refresh":
+        return None
     user_id = payload.get("sub")
     if user_id is None:
         return None
-    user = session.get(User, int(user_id))
+    try:
+        user = session.get(User, int(user_id))
+    except (TypeError, ValueError):
+        return None
     if user is None:
         return None
+
+    session_id = payload.get("sid")
+    if session_id:
+        auth_session = session_service.get_session_for_user(
+            session,
+            str(session_id),
+            user.id or 0,
+        )
+        if not session_service.is_active(auth_session):
+            return None
     return user
 
 
 async def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    token: str | None = Depends(get_access_token),
     session: Session = Depends(get_session),
 ) -> User:
+    if not token:
+        raise _credentials_exception()
     user = _user_from_token(token, session)
     if user is None:
         raise _credentials_exception()
@@ -47,7 +72,7 @@ async def get_current_user(
 
 
 async def get_current_user_optional(
-    token: str | None = Depends(oauth2_scheme_optional),
+    token: str | None = Depends(get_access_token),
     session: Session = Depends(get_session),
 ) -> User | None:
     """Return the user when a valid token is present, otherwise None."""
