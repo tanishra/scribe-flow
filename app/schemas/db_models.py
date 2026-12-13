@@ -155,6 +155,9 @@ class Feedback(SQLModel, table=True):
 class OTP(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     identifier: str = Field(index=True)
-    code: str
+    code: str  # HMAC hash, never the plaintext code
+    attempts: int = 0
+    send_count: int = 1
+    window_started_at: datetime = Field(default_factory=datetime.utcnow)
     expires_at: datetime
     is_verified: bool = Field(default=False)

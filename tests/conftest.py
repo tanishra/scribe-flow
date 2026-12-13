@@ -26,6 +26,15 @@ def _create_schema():
     yield
 
 
+@pytest.fixture(autouse=True)
+def _reset_rate_limiter():
+    from app.rate_limit import limiter
+
+    limiter.reset()
+    yield
+    limiter.reset()
+
+
 @pytest.fixture()
 def client():
     from app.api import app

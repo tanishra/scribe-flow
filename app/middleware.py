@@ -8,6 +8,8 @@ from contextvars import ContextVar
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+_MAX_BODY = b'{"detail":"Request body too large."}'
+
 request_id_ctx: ContextVar[str] = ContextVar("request_id", default="-")
 
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
@@ -55,3 +57,35 @@ class RequestIDMiddleware:
             await self.app(scope, receive, send_with_request_id)
         finally:
             request_id_ctx.reset(token)
+
+
+class RequestSizeLimitMiddleware:
+    """Reject declared request bodies larger than the configured limit."""
+
+    def __init__(self, app: ASGIApp, max_bytes: int = 10 * 1024 * 1024) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            for key, value in scope.get("headers", []):
+                if key.lower() == b"content-length":
+                    try:
+                        length = int(value)
+                    except ValueError:
+                        break
+                    if length > self.max_bytes:
+                        await send(
+                            {
+                                "type": "http.response.start",
+                                "status": 413,
+                                "headers": [
+                                    (b"content-type", b"application/json"),
+                                    (b"content-length", str(len(_MAX_BODY)).encode()),
+                                ],
+                            }
+                        )
+                        await send({"type": "http.response.body", "body": _MAX_BODY})
+                        return
+
+        await self.app(scope, receive, send)

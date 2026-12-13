@@ -14,19 +14,19 @@ Source: [`Review.md`](../Review.md) §8. Update the status and add a PR link as 
 | S6 | P1 | Blog filename collisions | 3, 9 | Fixed (Week 3) | Owner/job-scoped storage paths + collision test |
 | S7 | P1 | Public static drafts | 3, 9 | Fixed (Week 3) | Broad `/static` removed; public access requires `is_public` |
 | S8 | P1 | Image filename path traversal | 3 | Fixed (Week 3) | Server UUID filenames + path-root validation |
-| S9 | P1 | OTP generation, storage, and limits | 4 | Open | |
-| S10 | P1 | OTP logged when SMTP is missing | 4 | Open | |
-| S11 | P1 | Synchronous SMTP in async handlers | 4 | Open | |
+| S9 | P1 | OTP generation, storage, and limits | 4 | Fixed (Week 4) | `secrets`, HMAC hash, 5 attempts, 3 sends/15 min |
+| S10 | P1 | OTP logged when SMTP is missing | 4 | Fixed (Week 4) | OTP is never logged; SMTP failure returns 503 |
+| S11 | P1 | Synchronous SMTP in async handlers | 4 | Fixed (Week 4) | SMTP runs in a thread with a 10s timeout |
 | S12 | P1 | Seven-day JWT in `localStorage` | 5 | Open | |
 | S13 | P1 | Email and Google ID not unique | 1 | Fixed (Week 1) | Unique indexes + `0002_auth_unique` migration + dedupe script |
 | S14 | P1 | `ENCRYPTION_KEY` not enforced at startup | 1, 5 | Fixed (Week 0) | Settings require a valid Fernet key in staging/production |
 | S15 | P1 | Plaintext fallback on decryption failure | 5 | Open | |
 | S16 | P1 | Public status and stream endpoints | 3, 7 | Fixed (Week 3) | Status owner-only; SSE short-lived signed token |
-| S17 | P1 | Rate limiting by proxy IP, per process, only `/generate` | 4, 16 | Open | |
+| S17 | P1 | Rate limiting by proxy IP, per process, only `/generate` | 4, 16 | Fixed (Week 4) | User/IP-aware limiter, applied to auth/payment/publish/support, optional Redis |
 | S18 | P1 | Stored XSS in public render | 3 | Fixed (Week 3) | `nh3` sanitizer + escaped title/meta + strict CSP |
 | S19 | P1 | Publish endpoints missing ownership checks | 3, 15 | Fixed (Week 3) | All publish/teaser routes enforce ownership |
-| S20 | P1 | No `.dockerignore`; secrets in image | 0, 4 | In progress (Week 0) | `.dockerignore` added; non-root/healthcheck in Week 4 |
-| S21 | P1 | Broken requirements and Docker path | 4 | Open | |
-| S22 | P1 | Profile upload accepts any type/size | 4 | Open | |
-| S23 | P1 | Support endpoint abuse and hardcoded email | 4 | Open | |
+| S20 | P1 | No `.dockerignore`; secrets in image | 0, 4 | Fixed (Week 4) | `.dockerignore`, non-root user, healthcheck |
+| S21 | P1 | Broken requirements and Docker path | 4 | Fixed (Week 4) | Clean requirements, Gunicorn/psycopg2, Docker build in CI |
+| S22 | P1 | Profile upload accepts any type/size | 4 | Fixed (Week 4) | 5 MB cap, JPEG/PNG/WebP only, WebP re-encode, EXIF stripped |
+| S23 | P1 | Support endpoint abuse and hardcoded email | 4 | Fixed (Week 4) | Configurable recipient, 3/min limit, threaded email |
 | S24 | P1 | No CSP or security headers | 3, 4 | Fixed (Week 3) | API strict CSP + Vercel security headers/CSP |
