@@ -12,6 +12,7 @@ os.environ["DATABASE_URL"] = f"sqlite:///{os.path.join(_TEST_DIR, 'test.db')}"
 os.environ["ALLOWED_ORIGINS"] = "http://testserver"
 os.environ["PUBLIC_APP_URL"] = "http://testserver"
 os.environ["PUBLIC_API_URL"] = "http://testserver"
+os.environ["GOOGLE_CLIENT_ID"] = "test-google-client-id"
 
 import pytest
 from fastapi.testclient import TestClient

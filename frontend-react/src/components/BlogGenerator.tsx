@@ -703,7 +703,7 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
                           <RefreshCw className={`w-4 h-4 ${isGeneratingTeaser ? 'animate-spin' : ''}`} /> Regenerate
                         </button>
                         
-                        {!user?.linkedin_access_token ? (
+                        {!user?.integrations?.linkedin?.connected ? (
                             <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-bold flex items-center gap-2">
                                 <AlertCircle className="w-4 h-4" /> Connect LinkedIn in Profile to post.
                             </div>
@@ -753,9 +753,9 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
                                     <p className="text-xs text-slate-500">Fastest-growing community for developers</p>
                                 </div>
                             </div>
-                            {user?.devto_api_key ? <span className="text-[10px] bg-blue-500/20 text-blue-400 px-3 py-1 rounded-full font-black uppercase tracking-widest">Connected</span> : <span className="text-[10px] bg-red-500/10 text-red-400 px-3 py-1 rounded-full font-black uppercase tracking-widest">Key Missing</span>}
+                            {user?.integrations?.devto?.connected ? <span className="text-[10px] bg-blue-500/20 text-blue-400 px-3 py-1 rounded-full font-black uppercase tracking-widest">Connected</span> : <span className="text-[10px] bg-red-500/10 text-red-400 px-3 py-1 rounded-full font-black uppercase tracking-widest">Key Missing</span>}
                         </div>
-                        {!user?.devto_api_key ? <p className="text-sm text-slate-400 bg-black/20 p-4 rounded-2xl border border-white/5 italic text-center">Update your Dev.to key in <span className="text-blue-400 font-bold">Profile</span> to publish.</p> : (
+                        {!user?.integrations?.devto?.connected ? <p className="text-sm text-slate-400 bg-black/20 p-4 rounded-2xl border border-white/5 italic text-center">Update your Dev.to key in <span className="text-blue-400 font-bold">Profile</span> to publish.</p> : (
                             <div className="flex flex-col gap-4">
                                 <button onClick={handlePublishDevTo} disabled={isPublishing} className="w-full py-4 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-bold transition-all flex items-center justify-center gap-3 disabled:opacity-50">{isPublishing ? <Loader2 className="w-5 h-5 animate-spin" /> : <Rocket className="w-5 h-5" />} {publishUrl ? "RE-PUBLISH TO DEV.TO" : "PUBLISH LIVE TO DEV.TO"}</button>
                                 {publishUrl && <a href={publishUrl} target="_blank" className="flex items-center justify-center gap-2 text-blue-400 text-sm font-bold hover:underline">View Post on Dev.to <ExternalLink className="w-4 h-4" /></a>}
@@ -771,9 +771,9 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
                                 <div><h4 className="font-bold text-white">Hashnode</h4><p className="text-xs text-slate-500">The home for developer blogs</p>
                                 </div>
                             </div>
-                            {user?.hashnode_api_key && user?.hashnode_publication_id ? <span className="text-[10px] bg-blue-500/20 text-blue-400 px-3 py-1 rounded-full font-black uppercase tracking-widest">Connected</span> : <span className="text-[10px] bg-red-500/10 text-red-400 px-3 py-1 rounded-full font-black uppercase tracking-widest">Setup Missing</span>}
+                            {user?.integrations?.hashnode?.connected ? <span className="text-[10px] bg-blue-500/20 text-blue-400 px-3 py-1 rounded-full font-black uppercase tracking-widest">Connected</span> : <span className="text-[10px] bg-red-500/10 text-red-400 px-3 py-1 rounded-full font-black uppercase tracking-widest">Setup Missing</span>}
                         </div>
-                        {!(user?.hashnode_api_key && user?.hashnode_publication_id) ? <p className="text-sm text-slate-400 bg-black/20 p-4 rounded-2xl border border-white/5 italic text-center">Setup Hashnode in <span className="text-blue-400 font-bold">Profile</span> to publish.</p> : (
+                        {!user?.integrations?.hashnode?.connected ? <p className="text-sm text-slate-400 bg-black/20 p-4 rounded-2xl border border-white/5 italic text-center">Setup Hashnode in <span className="text-blue-400 font-bold">Profile</span> to publish.</p> : (
                             <div className="flex flex-col gap-4">
                                 <button onClick={handlePublishHashnode} disabled={isPublishingHN} className="w-full py-4 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-bold transition-all flex items-center justify-center gap-3 disabled:opacity-50">{isPublishingHN ? <Loader2 className="w-5 h-5 animate-spin" /> : <Rocket className="w-5 h-5" />} PUBLISH LIVE TO HASHNODE</button>
                                 {publishUrlHN && <a href={publishUrlHN} target="_blank" className="flex items-center justify-center gap-2 text-blue-400 text-sm font-bold hover:underline">View Post on Hashnode <ExternalLink className="w-4 h-4" /></a>}

@@ -1,6 +1,13 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import axios from 'axios';
 
+export interface IntegrationStatus {
+  provider: string;
+  connected: boolean;
+  masked_hint?: string | null;
+  last_updated?: string | null;
+}
+
 interface User {
   id: number;
   email?: string;
@@ -14,12 +21,7 @@ interface User {
   is_admin: boolean;
   credits_left: number;
   is_premium: boolean;
-  devto_api_key?: string;
-  hashnode_api_key?: string;
-  hashnode_publication_id?: string;
-  medium_token?: string; // NEW
-  linkedin_access_token?: string;
-  linkedin_urn?: string;
+  integrations?: Record<string, IntegrationStatus>;
 }
 
 interface AuthContextType {
