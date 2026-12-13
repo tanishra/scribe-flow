@@ -22,6 +22,7 @@ settings = get_settings()
 SECRET_KEY = settings.secret_key
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7
+STREAM_TOKEN_EXPIRE_MINUTES = 10
 
 # SMTP Configuration
 SMTP_SERVER = settings.smtp_server
@@ -122,6 +123,31 @@ def decode_access_token(token: str):
         return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except JWTError:
         return None
+
+
+def create_stream_token(job_id: str, user_id: int) -> str:
+    """Short-lived token for an SSE connection (EventSource cannot send headers)."""
+    expire = datetime.utcnow() + timedelta(minutes=STREAM_TOKEN_EXPIRE_MINUTES)
+    return jwt.encode(
+        {
+            "sub": str(user_id),
+            "job_id": job_id,
+            "scope": "stream",
+            "exp": expire,
+        },
+        SECRET_KEY,
+        algorithm=ALGORITHM,
+    )
+
+
+def decode_stream_token(token: str) -> Optional[dict]:
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    except JWTError:
+        return None
+    if payload.get("scope") != "stream":
+        return None
+    return payload
 
 def generate_otp_code(length=6) -> str:
     return "".join(random.choices(string.digits, k=length))

@@ -75,8 +75,10 @@ class Blog(SQLModel, table=True):
     title: Optional[str] = None
     tone: Optional[str] = Field(default="Professional")
     
-    status: str = "queued" 
+    status: str = "queued"
     download_url: Optional[str] = None
+    is_public: bool = Field(default=False)
+    shared_at: Optional[datetime] = None
     
     plan_json: Optional[str] = Field(default=None)
     evidence_json: Optional[str] = Field(default=None)

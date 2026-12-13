@@ -77,6 +77,8 @@ class SEOData(BaseModel):
 
 class State(TypedDict):
     topic: str
+    user_id: int
+    job_id: str
     user_tone: str
     mode: str
     needs_research: bool
