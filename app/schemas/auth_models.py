@@ -22,6 +22,16 @@ class Token(BaseModel):
     token_type: str
 
 
+class SessionOut(BaseModel):
+    id: str
+    user_agent: Optional[str] = None
+    ip: Optional[str] = None
+    created_at: datetime
+    last_used_at: datetime
+    expires_at: datetime
+    current: bool = False
+
+
 class IntegrationStatus(BaseModel):
     """What the browser is allowed to know about a stored credential."""
 

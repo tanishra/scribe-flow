@@ -14,8 +14,9 @@ from google.oauth2 import id_token
 from jose import JWTError, jwt
 from sqlmodel import Session, select
 
-from ..schemas.auth_models import AdminUserOut, IntegrationStatus, UserOut
+from ..schemas.auth_models import AdminUserOut, UserOut
 from ..schemas.db_models import User
+from ..services import credential_service
 from ..services.logging_service import logger
 from ..settings import get_settings
 
@@ -24,7 +25,7 @@ settings = get_settings()
 # Secure keys
 SECRET_KEY = settings.secret_key
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7
+ACCESS_TOKEN_EXPIRE_MINUTES = settings.access_token_minutes
 STREAM_TOKEN_EXPIRE_MINUTES = 10
 
 # SMTP Configuration
@@ -34,47 +35,7 @@ SMTP_USER = settings.smtp_user
 SMTP_PASSWORD = settings.smtp_password
 
 
-def _mask_secret(value: Optional[str]) -> Optional[str]:
-    """Return a safe hint such as ``••••abcd`` and never the full secret."""
-    if not value:
-        return None
-    if len(value) <= 4:
-        return "••••"
-    return f"••••{value[-4:]}"
-
-
-def user_integrations(user: User) -> dict[str, IntegrationStatus]:
-    """Describe connected providers without exposing their credentials."""
-    last_updated = user.updated_at
-    return {
-        "devto": IntegrationStatus(
-            provider="devto",
-            connected=bool(user.devto_api_key),
-            masked_hint=_mask_secret(user.devto_api_key),
-            last_updated=last_updated,
-        ),
-        "hashnode": IntegrationStatus(
-            provider="hashnode",
-            connected=bool(user.hashnode_api_key and user.hashnode_publication_id),
-            masked_hint=_mask_secret(user.hashnode_api_key),
-            last_updated=last_updated,
-        ),
-        "medium": IntegrationStatus(
-            provider="medium",
-            connected=bool(user.medium_token),
-            masked_hint=_mask_secret(user.medium_token),
-            last_updated=last_updated,
-        ),
-        "linkedin": IntegrationStatus(
-            provider="linkedin",
-            connected=bool(user.linkedin_access_token and user.linkedin_urn),
-            masked_hint=_mask_secret(user.linkedin_access_token),
-            last_updated=last_updated,
-        ),
-    }
-
-
-def build_user_out(user: User) -> UserOut:
+def build_user_out(user: User, session: Session) -> UserOut:
     """Build the only user shape the API is allowed to return."""
     return UserOut(
         id=user.id or 0,
@@ -89,11 +50,11 @@ def build_user_out(user: User) -> UserOut:
         is_admin=user.is_admin,
         credits_left=user.credits_left,
         is_premium=user.is_premium,
-        integrations=user_integrations(user),
+        integrations=credential_service.status_map(session, user.id or 0),
     )
 
 
-def build_admin_user_out(user: User) -> AdminUserOut:
+def build_admin_user_out(user: User, session: Session) -> AdminUserOut:
     """Admin-safe user shape without credentials or password hashes."""
     return AdminUserOut(
         id=user.id or 0,
@@ -109,7 +70,7 @@ def build_admin_user_out(user: User) -> AdminUserOut:
         is_active=user.is_active,
         credits_left=user.credits_left,
         is_premium=user.is_premium,
-        integrations=user_integrations(user),
+        integrations=credential_service.status_map(session, user.id or 0),
         created_at=user.created_at,
         updated_at=user.updated_at,
     )
@@ -117,7 +78,9 @@ def build_admin_user_out(user: User) -> AdminUserOut:
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     to_encode = data.copy()
-    expire = datetime.utcnow() + (expires_delta or timedelta(minutes=15))
+    expire = datetime.utcnow() + (
+        expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    )
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 

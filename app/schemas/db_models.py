@@ -1,39 +1,10 @@
 from datetime import datetime
 from typing import Optional
+from uuid import uuid4
 
-from cryptography.fernet import Fernet, InvalidToken
-from sqlalchemy import String, TypeDecorator
-from sqlmodel import Column, Field, SQLModel
+from sqlalchemy import UniqueConstraint
+from sqlmodel import Field, SQLModel
 
-from ..settings import get_settings
-
-ENCRYPTION_KEY = get_settings().encryption_key
-if ENCRYPTION_KEY:
-    fernet = Fernet(ENCRYPTION_KEY.encode())
-else:
-    fernet = None
-
-class EncryptedString(TypeDecorator):
-    impl = String
-    cache_ok = True
-
-    def process_bind_param(self, value, dialect):
-        if value is not None:
-            if not fernet:
-                raise ValueError("ENCRYPTION_KEY must be set in environment variables to encrypt data.")
-            return fernet.encrypt(value.encode()).decode()
-        return value
-
-    def process_result_value(self, value, dialect):
-        if value is not None:
-            if not fernet:
-                raise ValueError("ENCRYPTION_KEY must be set in environment variables to decrypt data.")
-            try:
-                return fernet.decrypt(value.encode()).decode()
-            except InvalidToken:
-                # Fallback for existing plaintext tokens before encryption was enabled
-                return value
-        return value
 
 class User(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -56,16 +27,66 @@ class User(SQLModel, table=True):
     credits_left: int = Field(default=3) 
     is_premium: bool = Field(default=False)
     
-    # Integrations
-    devto_api_key: Optional[str] = Field(default=None, sa_column=Column(EncryptedString))
-    hashnode_api_key: Optional[str] = Field(default=None, sa_column=Column(EncryptedString)) # NEW
-    hashnode_publication_id: Optional[str] = Field(default=None) # NEW
-    medium_token: Optional[str] = Field(default=None, sa_column=Column(EncryptedString)) # NEW
-    linkedin_access_token: Optional[str] = Field(default=None, sa_column=Column(EncryptedString))
-    linkedin_urn: Optional[str] = Field(default=None)
-    
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class AuthSession(SQLModel, table=True):
+    """A server-side session backing one browser or API client."""
+
+    __tablename__ = "sessions"
+
+    id: str = Field(default_factory=lambda: uuid4().hex, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    refresh_token_hash: str = Field(index=True, unique=True)
+    user_agent: Optional[str] = Field(default=None)
+    ip: Optional[str] = Field(default=None)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    expires_at: datetime
+    revoked_at: Optional[datetime] = Field(default=None)
+    last_used_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class IntegrationCredential(SQLModel, table=True):
+    """Encrypted provider credential plus non-secret provider configuration."""
+
+    __tablename__ = "integration_credentials"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "provider",
+            name="uq_integration_credentials_user_provider",
+        ),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    provider: str = Field(index=True)
+    encrypted_secret: str
+    masked_hint: Optional[str] = Field(default=None)
+    key_version: str = "v1"
+    scopes: Optional[str] = Field(default=None)
+    config_json: str = Field(default="{}")
+    expires_at: Optional[datetime] = Field(default=None)
+    refresh_token_encrypted: Optional[str] = Field(default=None)
+    last_used_at: Optional[datetime] = Field(default=None)
+    status: str = Field(default="active")
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class AuditLog(SQLModel, table=True):
+    """Append-only record of sensitive user and admin actions."""
+
+    __tablename__ = "audit_log"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    actor_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
+    action: str = Field(index=True)
+    target_type: Optional[str] = Field(default=None)
+    target_id: Optional[str] = Field(default=None)
+    metadata_json: str = Field(default="{}")
+    created_at: datetime = Field(default_factory=datetime.utcnow)
 
 class Blog(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)

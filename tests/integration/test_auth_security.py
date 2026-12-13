@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from app.database import get_session
 from app.routers import auth as auth_router
 from app.schemas.db_models import User
+from app.services import credential_service
 from app.services.auth_service import create_access_token
 
 SECRET_FIELDS = {
@@ -36,6 +37,23 @@ def _create_user(**overrides) -> User:
 def _headers(user: User) -> dict[str, str]:
     token = create_access_token({"sub": str(user.id)})
     return {"Authorization": f"Bearer {token}"}
+
+
+def _credential(
+    user: User,
+    provider: str,
+    secret: str,
+    config: dict[str, str] | None = None,
+) -> None:
+    with next(get_session()) as session:
+        credential_service.set_credential(
+            session,
+            user_id=user.id or 0,
+            provider=provider,
+            secret=secret,
+            config=config,
+            actor_id=user.id,
+        )
 
 
 def test_mock_login_is_rejected(client, monkeypatch) -> None:
@@ -96,13 +114,20 @@ def test_google_login_rejects_mismatched_google_identity(client, monkeypatch) ->
 
 
 def test_me_hides_integration_secrets_and_masks_hints(client) -> None:
-    user = _create_user(
-        devto_api_key="super-secret-devto-key",
-        hashnode_api_key="hashnode-secret",
-        hashnode_publication_id="publication-123",
-        medium_token="medium-secret",
-        linkedin_access_token="linkedin-secret",
-        linkedin_urn="urn:li:person:abc",
+    user = _create_user()
+    _credential(user, "devto", "super-secret-devto-key")
+    _credential(
+        user,
+        "hashnode",
+        "hashnode-secret",
+        {"publication_id": "publication-123"},
+    )
+    _credential(user, "medium", "medium-secret")
+    _credential(
+        user,
+        "linkedin",
+        "linkedin-secret",
+        {"urn": "urn:li:person:abc"},
     )
 
     response = client.get("/api/v1/auth/me", headers=_headers(user))
@@ -123,7 +148,8 @@ def test_me_hides_integration_secrets_and_masks_hints(client) -> None:
 
 
 def test_integrations_endpoint_is_safe(client) -> None:
-    user = _create_user(devto_api_key="another-secret-key")
+    user = _create_user()
+    _credential(user, "devto", "another-secret-key")
 
     response = client.get("/api/v1/auth/integrations", headers=_headers(user))
 
@@ -153,7 +179,8 @@ def test_profile_update_is_write_only(client) -> None:
 
 
 def test_admin_users_hides_secrets(client) -> None:
-    admin = _create_user(is_admin=True, devto_api_key="admin-secret-key")
+    admin = _create_user(is_admin=True)
+    _credential(admin, "devto", "admin-secret-key")
 
     response = client.get("/api/v1/admin/users", headers=_headers(admin))
 

@@ -57,9 +57,18 @@ class Settings(BaseSettings):
     public_api_url: str = "http://localhost:8000"
     cdn_base_url: str = ""
 
-    # Auth
+    # Auth / sessions
     google_client_id: str | None = None
     allowed_origins: str = "http://localhost:5173,http://localhost:3000"
+    access_token_minutes: int = 15
+    refresh_token_days: int = 30
+    cookie_domain: str | None = None
+    cookie_secure: bool | None = None
+
+    # Credential encryption key ring
+    encryption_key_version: str = "v1"
+    encryption_key_previous: str | None = None
+    encryption_key_previous_version: str = "v0"
 
     # AI providers
     openai_api_key: str | None = None
@@ -86,6 +95,11 @@ class Settings(BaseSettings):
     langsmith_endpoint: str = "https://api.smith.langchain.com"
     langsmith_api_key: str | None = None
     langsmith_project: str = "AuthoGraph-AI"
+
+    @field_validator("cookie_domain", mode="before")
+    @classmethod
+    def _empty_cookie_domain(cls, value):
+        return value or None
 
     @field_validator("database_url")
     @classmethod
@@ -115,10 +129,26 @@ class Settings(BaseSettings):
                     raise ValueError("PUBLIC_APP_URL must use HTTPS in production")
                 if not self.public_api_url.startswith("https://"):
                     raise ValueError("PUBLIC_API_URL must use HTTPS in production")
+                if "*" in self.allowed_origins_list:
+                    raise ValueError("ALLOWED_ORIGINS cannot contain '*' in production")
             try:
                 Fernet(self.encryption_key.encode() if self.encryption_key else b"")
             except Exception as exc:
                 raise ValueError("ENCRYPTION_KEY must be a valid Fernet key") from exc
+
+        if self.encryption_key_previous:
+            try:
+                Fernet(self.encryption_key_previous.encode())
+            except Exception as exc:
+                raise ValueError("ENCRYPTION_KEY_PREVIOUS must be a valid Fernet key") from exc
+
+        for name in (
+            "encryption_key_version",
+            "encryption_key_previous_version",
+        ):
+            value = getattr(self, name)
+            if not value or ":" in value:
+                raise ValueError(f"{name.upper()} must be a short label without ':'")
         return self
 
     @property
@@ -128,6 +158,12 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment == "production"
+
+    @property
+    def cookies_secure(self) -> bool:
+        if self.cookie_secure is not None:
+            return self.cookie_secure
+        return self.environment in {"staging", "production"}
 
     def share_url(self, job_id: str) -> str:
         return f"{self.public_app_url.rstrip('/')}/share/{job_id}"

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useAuth, getApiUrl } from '../contexts/AuthContext';
 import { GlassCard } from './GlassCard';
-import { User, Mail, Camera, Save, ArrowLeft, ShieldCheck, Zap, Coins, Globe, Key, BookOpen, HelpCircle, ExternalLink, Code, AlertCircle, Linkedin, PlusCircle, CheckCircle2, PlayCircle, Info, Terminal } from 'lucide-react';
+import { User, Mail, Camera, Save, ArrowLeft, ShieldCheck, Zap, Coins, Globe, Key, BookOpen, HelpCircle, ExternalLink, Code, AlertCircle, Linkedin, PlusCircle, CheckCircle2, PlayCircle, Info, Terminal, Monitor, Smartphone, Trash2 } from 'lucide-react';
 import axios from 'axios';
 
 // Custom Brand Icons
@@ -17,10 +17,22 @@ const MediumIcon = ({ size = "w-5 h-5" }: { size?: string }) => (
   </svg>
 );
 
+interface UserSession {
+  id: string;
+  user_agent?: string | null;
+  ip?: string | null;
+  created_at: string;
+  last_used_at: string;
+  expires_at: string;
+  current: boolean;
+}
+
 export function ProfilePage({ onBack }: { onBack: () => void }) {
   const { user, refreshUser } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const apiUrl = getApiUrl();
+  const [sessions, setSessions] = useState<UserSession[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
   
   const [data, setData] = useState({
     full_name: '',
@@ -42,6 +54,33 @@ export function ProfilePage({ onBack }: { onBack: () => void }) {
   const [showHashnodeGuide, setShowHashnodeGuide] = useState(false);
   const [showLinkedinGuide, setShowLinkedinGuide] = useState(false);
   const [showDevtoGuide, setShowDevtoGuide] = useState(false);
+
+  const loadSessions = async () => {
+    setSessionsLoading(true);
+    try {
+      const res = await axios.get(`${apiUrl}/api/v1/auth/sessions`);
+      setSessions(res.data);
+    } catch {
+      setSessions([]);
+    } finally {
+      setSessionsLoading(false);
+    }
+  };
+
+  const handleRevokeSession = async (sessionId: string) => {
+    try {
+      await axios.delete(`${apiUrl}/api/v1/auth/sessions/${sessionId}`);
+      await loadSessions();
+    } catch {
+      setError("Could not revoke that session.");
+    }
+  };
+
+  useEffect(() => {
+    if (user) {
+      loadSessions();
+    }
+  }, [user?.id]);
 
   useEffect(() => {
     if (user) {
@@ -147,6 +186,45 @@ export function ProfilePage({ onBack }: { onBack: () => void }) {
           <GlassCard className="p-6 text-left">
             <div className="flex items-center gap-3 text-green-400 text-sm font-semibold mb-4"><ShieldCheck className="w-5 h-5" /> Verified Identity</div>
             <div className="flex items-center gap-3 text-slate-300"><Mail className="w-4 h-4 text-slate-500" /><span className="text-sm truncate">{user.email}</span></div>
+          </GlassCard>
+          <GlassCard className="p-6 text-left">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-3 text-blue-400 text-sm font-semibold"><Monitor className="w-5 h-5" /> Active Sessions</div>
+              {sessionsLoading && <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />}
+            </div>
+            <div className="space-y-3">
+              {sessions.map((session) => {
+                const mobile = /mobile|iphone|android/i.test(session.user_agent || '');
+                return (
+                  <div key={session.id} className="p-3 rounded-xl bg-white/5 border border-white/10">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-slate-300 min-w-0">
+                        {mobile ? <Smartphone className="w-4 h-4 text-slate-500 flex-shrink-0" /> : <Monitor className="w-4 h-4 text-slate-500 flex-shrink-0" />}
+                        <span className="text-xs font-semibold truncate">{session.user_agent || 'Unknown device'}</span>
+                      </div>
+                      {session.current ? (
+                        <span className="text-[9px] bg-green-500/20 text-green-400 px-2 py-1 rounded font-black flex-shrink-0">THIS DEVICE</span>
+                      ) : (
+                        <button
+                          onClick={() => handleRevokeSession(session.id)}
+                          title="Revoke session"
+                          aria-label="Revoke session"
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors flex-shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[10px] text-slate-500 mt-2 truncate">
+                      {session.ip || 'Unknown IP'} · Last used {new Date(session.last_used_at).toLocaleString()}
+                    </p>
+                  </div>
+                );
+              })}
+              {!sessionsLoading && sessions.length === 0 && (
+                <p className="text-xs text-slate-500 italic">No active sessions.</p>
+              )}
+            </div>
           </GlassCard>
         </div>
 

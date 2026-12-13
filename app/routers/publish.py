@@ -8,7 +8,7 @@ from ..database import get_session
 from ..dependencies import get_current_user
 from ..rate_limit import limiter
 from ..schemas.db_models import Blog, User
-from ..services import storage_service
+from ..services import credential_service, storage_service
 from ..services.linkedin_service import LinkedInService
 from ..services.logging_service import logger
 from ..settings import get_settings
@@ -74,20 +74,34 @@ async def publish_to_linkedin(
     session: Session = Depends(get_session)
 ):
     """Publishes the teaser + article link to LinkedIn."""
-    if not current_user.linkedin_access_token or not current_user.linkedin_urn:
-        raise HTTPException(status_code=400, detail="LinkedIn credentials (Token/URN) missing in profile.")
-
     db_blog = _require_owned_blog(
         session.exec(select(Blog).where(Blog.job_id == job_id)).first(),
         current_user,
     )
 
+    try:
+        credential = credential_service.resolve(
+            session,
+            user_id=current_user.id or 0,
+            provider="linkedin",
+            actor_id=current_user.id,
+        )
+    except credential_service.CredentialError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    linkedin_urn = credential.config.get("urn")
+    if not linkedin_urn:
+        raise HTTPException(
+            status_code=400,
+            detail="LinkedIn Person ID is missing. Save it in your profile.",
+        )
+
     article_url = settings.share_url(job_id)
     
     try:
         result = await LinkedInService.publish_post(
-            current_user.linkedin_access_token,
-            current_user.linkedin_urn,
+            credential.secret,
+            linkedin_urn,
             teaser_text,
             article_url,
             db_blog.title
@@ -111,13 +125,21 @@ async def publish_to_devto(
     session: Session = Depends(get_session)
 ):
     """Posts the blog LIVE to Dev.to. Supports re-publishing (updates)."""
-    if not current_user.devto_api_key:
-        raise HTTPException(status_code=400, detail="Dev.to API key not found in profile.")
-
     db_blog = _require_owned_blog(
         session.exec(select(Blog).where(Blog.job_id == job_id)).first(),
         current_user,
     )
+
+    try:
+        credential = credential_service.resolve(
+            session,
+            user_id=current_user.id or 0,
+            provider="devto",
+            actor_id=current_user.id,
+        )
+    except credential_service.CredentialError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     content = _read_blog_content(db_blog)
 
     scribe_flow_url = settings.share_url(job_id)
@@ -143,7 +165,7 @@ async def publish_to_devto(
     }
 
     headers = {
-        "api-key": current_user.devto_api_key,
+        "api-key": credential.secret,
         "Content-Type": "application/json"
     }
 
@@ -177,13 +199,25 @@ async def publish_to_hashnode(
     session: Session = Depends(get_session)
 ):
     """Publishes the blog to Hashnode via GraphQL API."""
-    if not current_user.hashnode_api_key or not current_user.hashnode_publication_id:
-        raise HTTPException(status_code=400, detail="Hashnode API Key or Publication ID missing.")
-
     db_blog = _require_owned_blog(
         session.exec(select(Blog).where(Blog.job_id == job_id)).first(),
         current_user,
     )
+
+    try:
+        credential = credential_service.resolve(
+            session,
+            user_id=current_user.id or 0,
+            provider="hashnode",
+            actor_id=current_user.id,
+        )
+    except credential_service.CredentialError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    publication_id = credential.config.get("publication_id")
+    if not publication_id:
+        raise HTTPException(status_code=400, detail="Hashnode Publication ID is missing.")
+
     content = _read_blog_content(db_blog)
 
     scribe_flow_url = settings.share_url(job_id)
@@ -234,7 +268,7 @@ async def publish_to_hashnode(
             "title": db_blog.title,
             "slug": blog_slug,
             "contentMarkdown": content,
-            "publicationId": current_user.hashnode_publication_id,
+            "publicationId": publication_id,
             "tags": hashnode_tags[:5],
             "metaTags": {
                 "description": (db_blog.meta_description or "")[:150],
@@ -250,7 +284,7 @@ async def publish_to_hashnode(
         }
 
     headers = {
-        "Authorization": current_user.hashnode_api_key,
+        "Authorization": credential.secret,
         "Content-Type": "application/json"
     }
 
@@ -290,13 +324,21 @@ async def publish_to_medium(
     session: Session = Depends(get_session)
 ):
     """Publishes the blog to Medium using an Integration Token."""
-    if not current_user.medium_token:
-        raise HTTPException(status_code=400, detail="Medium Integration Token not found in profile.")
-
     db_blog = _require_owned_blog(
         session.exec(select(Blog).where(Blog.job_id == job_id)).first(),
         current_user,
     )
+
+    try:
+        credential = credential_service.resolve(
+            session,
+            user_id=current_user.id or 0,
+            provider="medium",
+            actor_id=current_user.id,
+        )
+    except credential_service.CredentialError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     content = _read_blog_content(db_blog)
 
     scribe_flow_url = settings.share_url(job_id)
@@ -304,7 +346,7 @@ async def publish_to_medium(
     content = _absolute_asset_urls(content, backend_url)
 
     headers = {
-        "Authorization": f"Bearer {current_user.medium_token}",
+        "Authorization": f"Bearer {credential.secret}",
         "Content-Type": "application/json",
         "Accept": "application/json"
     }

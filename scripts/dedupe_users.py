@@ -16,11 +16,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sqlalchemy import func
+from sqlalchemy import func, inspect, text
 from sqlmodel import select
 
 from app.database import get_session
-from app.schemas.db_models import Blog, Transaction, User
+from app.schemas.db_models import User
 
 MERGE_FIELDS = (
     "full_name",
@@ -31,6 +31,12 @@ MERGE_FIELDS = (
     "profile_image",
     "google_id",
     "password_hash",
+)
+
+# These columns existed before the Week 5 vault migration. They are copied with
+# raw SQL so this pre-Week-1 script still works against the old schema without
+# the current ORM model exposing secret fields.
+LEGACY_CREDENTIAL_FIELDS = (
     "devto_api_key",
     "hashnode_api_key",
     "hashnode_publication_id",
@@ -38,6 +44,22 @@ MERGE_FIELDS = (
     "linkedin_access_token",
     "linkedin_urn",
 )
+
+
+def _merge_legacy_credentials(session, keeper_id: int, duplicate_id: int) -> None:
+    bind = session.connection()
+    columns = {column["name"] for column in inspect(bind).get_columns("user")}
+    for column in LEGACY_CREDENTIAL_FIELDS:
+        if column not in columns:
+            continue
+        bind.execute(
+            text(
+                f'UPDATE "user" SET {column} = COALESCE('
+                f'{column}, (SELECT {column} FROM "user" WHERE id = :duplicate)) '
+                "WHERE id = :keeper"
+            ),
+            {"duplicate": duplicate_id, "keeper": keeper_id},
+        )
 
 
 def _duplicate_values(session, field: str) -> list[str]:
@@ -52,15 +74,26 @@ def _duplicate_values(session, field: str) -> list[str]:
     )
 
 
+def _move_owned_rows(
+    session,
+    keeper_id: int,
+    duplicate_id: int,
+    table: str,
+) -> None:
+    bind = session.connection()
+    if table not in inspect(bind).get_table_names():
+        return
+    bind.execute(
+        text(f'UPDATE "{table}" SET user_id = :keeper WHERE user_id = :duplicate'),
+        {"keeper": keeper_id, "duplicate": duplicate_id},
+    )
+
+
 def _merge_users(session, keeper: User, duplicate: User) -> None:
-    for blog in session.exec(select(Blog).where(Blog.user_id == duplicate.id)).all():
-        blog.user_id = keeper.id or 0
-        session.add(blog)
-    for txn in session.exec(
-        select(Transaction).where(Transaction.user_id == duplicate.id)
-    ).all():
-        txn.user_id = keeper.id or 0
-        session.add(txn)
+    keeper_id = keeper.id or 0
+    duplicate_id = duplicate.id or 0
+    _move_owned_rows(session, keeper_id, duplicate_id, "blog")
+    _move_owned_rows(session, keeper_id, duplicate_id, "transaction")
 
     keeper.credits_left += duplicate.credits_left
     keeper.is_admin = keeper.is_admin or duplicate.is_admin
@@ -72,6 +105,7 @@ def _merge_users(session, keeper: User, duplicate: User) -> None:
         if not getattr(keeper, field) and getattr(duplicate, field):
             setattr(keeper, field, getattr(duplicate, field))
 
+    _merge_legacy_credentials(session, keeper_id, duplicate_id)
     session.add(keeper)
     session.delete(duplicate)
 
