@@ -1,5 +1,4 @@
 import re
-from pathlib import Path
 
 import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException
@@ -8,6 +7,7 @@ from sqlmodel import Session, select
 from ..database import get_session
 from ..dependencies import get_current_user
 from ..schemas.db_models import Blog, User
+from ..services import storage_service
 from ..services.linkedin_service import LinkedInService
 from ..services.logging_service import logger
 from ..settings import get_settings
@@ -16,6 +16,31 @@ from ..utils.hashnode_slug import slugify_hashnode
 router = APIRouter(prefix="/publish", tags=["Publishing"])
 settings = get_settings()
 
+
+def _require_owned_blog(db_blog: Blog | None, current_user: User) -> Blog:
+    if not db_blog or db_blog.status != "completed":
+        raise HTTPException(status_code=404, detail="Blog not found or not completed.")
+    if db_blog.user_id != current_user.id and not current_user.is_admin:
+        raise HTTPException(status_code=404, detail="Blog not found or not completed.")
+    return db_blog
+
+
+def _read_blog_content(db_blog: Blog) -> str:
+    content = storage_service.read_blog(db_blog.user_id, db_blog.job_id)
+    if not content:
+        raise HTTPException(status_code=400, detail="Blog content is empty.")
+    return content
+
+
+def _absolute_asset_urls(content: str, backend_url: str) -> str:
+    backend_url = backend_url.rstrip("/")
+    content = content.replace("](/api/v1/assets/", f"]({backend_url}/api/v1/assets/")
+    content = content.replace(
+        'src="/api/v1/assets/',
+        f'src="{backend_url}/api/v1/assets/',
+    )
+    return content
+
 @router.get("/linkedin/teaser/{job_id}")
 async def get_linkedin_teaser(
     job_id: str,
@@ -23,19 +48,11 @@ async def get_linkedin_teaser(
     session: Session = Depends(get_session)
 ):
     """Generates an attractive LinkedIn teaser for the blog."""
-    db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
-    if not db_blog or db_blog.status != "completed":
-        raise HTTPException(status_code=404, detail="Blog not found or not completed.")
-
-    content = ""
-    if db_blog.download_url:
-        relative_path = db_blog.download_url.lstrip("/").replace("static/", "")
-        file_path = Path("outputs") / relative_path
-        if file_path.exists():
-            content = file_path.read_text(encoding="utf-8")
-    
-    if not content:
-        raise HTTPException(status_code=400, detail="Blog content is empty.")
+    db_blog = _require_owned_blog(
+        session.exec(select(Blog).where(Blog.job_id == job_id)).first(),
+        current_user,
+    )
+    content = _read_blog_content(db_blog)
 
     try:
         teaser = await LinkedInService.generate_teaser(content, db_blog.title)
@@ -55,9 +72,10 @@ async def publish_to_linkedin(
     if not current_user.linkedin_access_token or not current_user.linkedin_urn:
         raise HTTPException(status_code=400, detail="LinkedIn credentials (Token/URN) missing in profile.")
 
-    db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
-    if not db_blog or db_blog.status != "completed":
-        raise HTTPException(status_code=404, detail="Blog not found or not completed.")
+    db_blog = _require_owned_blog(
+        session.exec(select(Blog).where(Blog.job_id == job_id)).first(),
+        current_user,
+    )
 
     article_url = settings.share_url(job_id)
     
@@ -89,26 +107,15 @@ async def publish_to_devto(
     if not current_user.devto_api_key:
         raise HTTPException(status_code=400, detail="Dev.to API key not found in profile.")
 
-    db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
-    if not db_blog or db_blog.status != "completed":
-        raise HTTPException(status_code=404, detail="Blog not found or not completed.")
-
-    if db_blog.user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Not authorized to publish this blog.")
-
-    content = ""
-    if db_blog.download_url:
-        relative_path = db_blog.download_url.lstrip("/").replace("static/", "")
-        file_path = Path("outputs") / relative_path
-        if file_path.exists():
-            content = file_path.read_text(encoding="utf-8")
-    
-    if not content:
-        raise HTTPException(status_code=400, detail="Blog content is empty.")
+    db_blog = _require_owned_blog(
+        session.exec(select(Blog).where(Blog.job_id == job_id)).first(),
+        current_user,
+    )
+    content = _read_blog_content(db_blog)
 
     scribe_flow_url = settings.share_url(job_id)
     backend_url = settings.public_api_url
-    content = content.replace("(/static/", f"({backend_url}/static/")
+    content = _absolute_asset_urls(content, backend_url)
 
     raw_tags = [t.strip() for t in (db_blog.keywords or "ai, automation").split(",")]
     clean_tags = []
@@ -164,33 +171,28 @@ async def publish_to_hashnode(
     if not current_user.hashnode_api_key or not current_user.hashnode_publication_id:
         raise HTTPException(status_code=400, detail="Hashnode API Key or Publication ID missing.")
 
-    db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
-    if not db_blog or db_blog.status != "completed":
-        raise HTTPException(status_code=404, detail="Blog not found or not completed.")
-
-    content = ""
-    if db_blog.download_url:
-        relative_path = db_blog.download_url.lstrip("/").replace("static/", "")
-        file_path = Path("outputs") / relative_path
-        if file_path.exists():
-            content = file_path.read_text(encoding="utf-8")
+    db_blog = _require_owned_blog(
+        session.exec(select(Blog).where(Blog.job_id == job_id)).first(),
+        current_user,
+    )
+    content = _read_blog_content(db_blog)
 
     scribe_flow_url = settings.share_url(job_id)
     backend_url = settings.public_api_url
-    
-    # Replace all static paths with absolute URLs
-    content = content.replace("(/static/", f"({backend_url}/static/")
 
-    # Find first image for the cover image
+    content = _absolute_asset_urls(content, backend_url)
+
+    # Find the first image for the cover image.
     cover_image_url = None
-    img_match = re.search(r"!\[.*?\]\((http[s]?://.*?/static/images/.*?)\)", content)
+    img_match = re.search(
+        r"!\[.*?\]\((http[s]?://.*?/api/v1/assets/.*?)\)", content
+    )
     if img_match:
         cover_image_url = img_match.group(1)
-    elif "/static/images/" in content:
-        # Fallback if first replace didn't catch it for some reason
-        img_match = re.search(r"!\[.*?\]\((/static/images/.*?)\)", content)
+    elif "/api/v1/assets/" in content:
+        img_match = re.search(r"!\[.*?\]\((/api/v1/assets/.*?)\)", content)
         if img_match:
-            cover_image_url = f"{backend_url}{img_match.group(1)}"
+            cover_image_url = f"{backend_url.rstrip('/')}{img_match.group(1)}"
 
     # Hashnode GraphQL Mutation
     query = """
@@ -280,20 +282,15 @@ async def publish_to_medium(
     if not current_user.medium_token:
         raise HTTPException(status_code=400, detail="Medium Integration Token not found in profile.")
 
-    db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
-    if not db_blog or db_blog.status != "completed":
-        raise HTTPException(status_code=404, detail="Blog not found or not completed.")
-
-    content = ""
-    if db_blog.download_url:
-        relative_path = db_blog.download_url.lstrip("/").replace("static/", "")
-        file_path = Path("outputs") / relative_path
-        if file_path.exists():
-            content = file_path.read_text(encoding="utf-8")
+    db_blog = _require_owned_blog(
+        session.exec(select(Blog).where(Blog.job_id == job_id)).first(),
+        current_user,
+    )
+    content = _read_blog_content(db_blog)
 
     scribe_flow_url = settings.share_url(job_id)
     backend_url = settings.public_api_url
-    content = content.replace("(/static/", f"({backend_url}/static/")
+    content = _absolute_asset_urls(content, backend_url)
 
     headers = {
         "Authorization": f"Bearer {current_user.medium_token}",

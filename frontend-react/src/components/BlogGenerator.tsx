@@ -27,6 +27,8 @@ interface JobStatus {
   tone?: string;
   thoughts?: string[];
   intermediate_content?: string;
+  is_public?: boolean;
+  share_url?: string | null;
 }
 
 const TONES = [
@@ -153,17 +155,20 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
       const newJobId = res.data.job_id;
       setJobId(newJobId);
       refreshUser();
-      
-      // Start Streaming
-      startEventStream(newJobId);
+
+      // Start Streaming with the short-lived stream token.
+      startEventStream(newJobId, res.data.stream_token);
       
     } catch (err: any) {
       setError(err.response?.data?.detail || "Failed to start generation.");
     }
   };
 
-    const startEventStream = (id: string) => {
-    const eventSource = new EventSource(`${apiUrl}/api/v1/stream/${id}`);
+    const startEventStream = (id: string, streamToken?: string) => {
+    const streamUrl = streamToken
+        ? `${apiUrl}/api/v1/stream/${id}?token=${encodeURIComponent(streamToken)}`
+        : `${apiUrl}/api/v1/stream/${id}`;
+    const eventSource = new EventSource(streamUrl);
     eventSourceRef.current = eventSource;
     
     // Set initial status to processing so UI shows
@@ -220,7 +225,7 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
             const data = JSON.parse(event.data);
             setStatus(prev => prev ? ({ 
                 ...prev, 
-                images: data.map((s: any) => `/static/images/${s.filename}`) 
+                images: data.map((s: any) => `/api/v1/assets/${id}/${s.filename}`)
             }) : null);
         } catch (e) {}
     });
@@ -252,8 +257,8 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
                 job_id: id,
                 status: "completed",
                 blog_title: data.plan?.blog_title,
-                download_url: `/static/blogs/${safe_slug(data.plan?.blog_title || "blog")}.md`,
-                images: data.image_specs?.map((s: any) => `/static/images/${s.filename}`) || [],
+                download_url: `/api/v1/blogs/${id}/content`,
+                images: data.image_specs?.map((s: any) => `/api/v1/assets/${id}/${s.filename}`) || [],
                 plan: data.plan,
                 evidence: data.evidence,
                 meta_description: data.seo?.meta_description,
@@ -401,8 +406,14 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
     }
   };
 
-  const handleShare = (urlToCopy?: string) => {
+  const handleShare = async (urlToCopy?: string) => {
     if (!jobId) return;
+    try {
+      await axios.post(`${apiUrl}/api/v1/blogs/${jobId}/share`);
+    } catch (e) {
+      showPublishMessage('error', "Could not create a public share link.");
+      return;
+    }
     const shareUrl = urlToCopy || `${window.location.origin}/share/${jobId}`;
     navigator.clipboard.writeText(shareUrl);
     if (urlToCopy) {
@@ -449,7 +460,7 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
   };
 
   const getPublicShareUrl = () => {
-    return `${apiUrl}/api/v1/public/render/${jobId}`;
+    return `${window.location.origin}/share/${jobId}`;
   };
 
   // --- RENDER LOGIC ---

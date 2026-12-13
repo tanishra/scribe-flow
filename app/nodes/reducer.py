@@ -1,38 +1,40 @@
 import json
-from pathlib import Path
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.types import Send
 
 from ..prompts.templates import DECIDE_IMAGES_SYSTEM
 from ..schemas.models import ImageSpec, SEOData, State
+from ..services import storage_service
 from ..services.image_service import generate_image_bytes
 from ..services.llm_service import get_llm
 from ..services.logging_service import logger
-from ..utils.slug import slugify
 
 
 class ImageWorkerNode:
     """Standalone worker for generating a single image in parallel."""
     async def __call__(self, payload: dict) -> dict:
         spec = ImageSpec(**payload["spec"])
-        
+        user_id = int(payload.get("user_id") or 0)
+        job_id = str(payload.get("job_id") or "")
+
         logger.info(f"--- IMAGE WORKER START: {spec.filename} ---")
-        
-        images_dir = Path("outputs/images")
-        images_dir.mkdir(parents=True, exist_ok=True)
-        out_path = images_dir / spec.filename
-        
+
+        out_path = storage_service.image_path(user_id, job_id, spec.filename)
         replacement_md = ""
         success = False
 
         if not out_path.exists():
             try:
                 img_bytes = await generate_image_bytes(spec.prompt)
-                out_path.write_bytes(img_bytes)
+                storage_service.write_image_bytes(
+                    user_id, job_id, spec.filename, img_bytes
+                )
                 logger.debug(f"Saved image to {out_path}")
-                # Use absolute static path for frontend compatibility
-                replacement_md = f"\n![{spec.alt}](/static/images/{spec.filename})\n*{spec.caption}*\n"
+                replacement_md = (
+                    f"\n![{spec.alt}]({storage_service.asset_url(job_id, spec.filename)})\n"
+                    f"*{spec.caption}*\n"
+                )
                 success = True
             except Exception as e:
                 logger.warning(f"Image generation failed for {spec.filename}: {e}")
@@ -43,7 +45,10 @@ class ImageWorkerNode:
                     f"> **Error:** {e}\n"
                 )
         else:
-            replacement_md = f"\n![{spec.alt}](/static/images/{spec.filename})\n*{spec.caption}*\n"
+            replacement_md = (
+                f"\n![{spec.alt}]({storage_service.asset_url(job_id, spec.filename)})\n"
+                f"*{spec.caption}*\n"
+            )
             success = True
 
         return {
@@ -80,9 +85,14 @@ class ReducerNode:
                 ]
             )
             
-            image_mappings = [d.model_dump() for d in result.decisions]
+            image_mappings = []
+            for decision in result.decisions:
+                mapping = decision.model_dump()
+                # Never trust the model with a filesystem name or path.
+                mapping["filename"] = storage_service.new_image_filename()
+                image_mappings.append(mapping)
             logger.info(f"AI decided on {len(image_mappings)} visual placements.")
-            
+
             return {"image_specs": image_mappings}
         except Exception as e:
             logger.error(f"Failed to decide images: {e}")
@@ -97,7 +107,16 @@ class ReducerNode:
             
         logger.info(f"Fanning out {len(specs)} Image Tasks to workers.")
         return [
-            Send("image_worker", {"spec": s, "topic": state["topic"], "task_id": s.get("task_id")})
+            Send(
+                "image_worker",
+                {
+                    "spec": s,
+                    "topic": state["topic"],
+                    "task_id": s.get("task_id"),
+                    "user_id": state.get("user_id", 0),
+                    "job_id": state.get("job_id", ""),
+                },
+            )
             for s in specs
         ]
 
@@ -137,16 +156,15 @@ class ReducerNode:
             logger.error(f"SEO generation failed: {e}")
             seo_data = {"meta_description": "", "keywords": ""}
 
-        # Save file
-        blogs_dir = Path("outputs/blogs")
-        blogs_dir.mkdir(parents=True, exist_ok=True)
-        safe_name = slugify(plan.blog_title)
-        blog_path = blogs_dir / f"{safe_name}.md"
-
         try:
-            blog_path.write_text(final_md, encoding="utf-8")
+            blog_path = storage_service.write_blog(
+                int(state.get("user_id") or 0),
+                str(state.get("job_id") or ""),
+                final_md,
+            )
             logger.info(f"Final blog written to {blog_path}")
         except Exception as e:
             logger.error(f"Failed to write final blog file: {e}")
+            raise
 
         return {"final": final_md, "seo": seo_data}

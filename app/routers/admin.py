@@ -1,5 +1,4 @@
 from datetime import datetime, timedelta
-from pathlib import Path
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -9,6 +8,7 @@ from ..database import get_session
 from ..dependencies import get_current_user
 from ..schemas.auth_models import AdminUserOut
 from ..schemas.db_models import Blog, Feedback, Transaction, User
+from ..services import storage_service
 from ..services.auth_service import build_admin_user_out
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -153,13 +153,8 @@ async def get_blog_detail(job_id: str, session: Session = Depends(get_session), 
     if not db_blog:
         raise HTTPException(status_code=404, detail="Blog not found")
     
-    content = ""
-    if db_blog.download_url:
-        relative_path = db_blog.download_url.lstrip("/").replace("static/", "")
-        file_path = Path("outputs") / relative_path
-        if file_path.exists():
-            content = file_path.read_text(encoding="utf-8")
-            
+    content = storage_service.read_blog(db_blog.user_id, db_blog.job_id) or ""
+
     return {
         "blog": db_blog,
         "content": content

@@ -42,4 +42,5 @@ google-genai==1.56.0
 httpx==0.28.1
 razorpay==2.0.0
 Markdown==3.10.2
+nh3==0.3.8
 slowapi==0.1.9

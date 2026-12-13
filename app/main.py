@@ -4,7 +4,12 @@ import json
 from .graph.workflow import create_workflow
 from .services.logging_service import logger
 
-async def run(topic: str, tone: str = "Professional"):
+async def run(
+    topic: str,
+    tone: str = "Professional",
+    user_id: int = 0,
+    job_id: str = "local",
+):
     """
     Main entry point for the Blog Generation Agent.
     Runs the workflow exactly ONCE and extracts full state.
@@ -17,13 +22,15 @@ async def run(topic: str, tone: str = "Professional"):
     
     initial_state = {
         "topic": topic,
+        "user_id": user_id,
+        "job_id": job_id,
         "plan": None,
         "sections": [],
         "image_specs": [],
         "image_results": [],
-        "user_tone": tone 
+        "user_tone": tone,
     }
-    
+
     try:
         # ainvoke returns the FULL final state dictionary
         final_state = await app.ainvoke(initial_state)
@@ -49,7 +56,12 @@ async def run(topic: str, tone: str = "Professional"):
         logger.error(f"Workflow execution failed: {e}", exc_info=True)
         raise e
 
-async def stream_run(topic: str, tone: str = "Professional"):
+async def stream_run(
+    topic: str,
+    tone: str = "Professional",
+    user_id: int = 0,
+    job_id: str = "local",
+):
     """
     Generator that yields real-time updates from the workflow.
     Yields tuples of (event_type, event_data)
@@ -58,13 +70,15 @@ async def stream_run(topic: str, tone: str = "Professional"):
     
     initial_state = {
         "topic": topic,
+        "user_id": user_id,
+        "job_id": job_id,
         "plan": None,
         "sections": [],
         "image_specs": [],
         "image_results": [],
-        "user_tone": tone 
+        "user_tone": tone,
     }
-    
+
     # We iterate over the stream of events
     async for event in app.astream_events(initial_state, version="v2"):
         kind = event["event"]
