@@ -208,10 +208,11 @@ def _validate_order_entity(order: PaymentOrder, entity: dict[str, Any]) -> None:
         raise PaymentConflict("Payment order is not payable.")
 
     notes = entity.get("notes") or {}
-    if str(notes.get("user_id")) != str(order.user_id):
-        raise PaymentMismatch("Payment order belongs to another user.")
-    if notes.get("plan") != order.plan:
-        raise PaymentMismatch("Payment order plan does not match.")
+    if notes:
+        if str(notes.get("user_id")) != str(order.user_id):
+            raise PaymentMismatch("Payment order belongs to another user.")
+        if notes.get("plan") != order.plan:
+            raise PaymentMismatch("Payment order plan does not match.")
 
 
 def _validate_payment_entity(order: PaymentOrder, entity: dict[str, Any]) -> None:
