@@ -104,9 +104,43 @@ class Transaction(SQLModel, table=True):
     plan: str
     amount: int  # in paise
     credits_added: int
-    razorpay_order_id: str
-    razorpay_payment_id: str
+    razorpay_order_id: str = Field(index=True)
+    razorpay_payment_id: str = Field(index=True, unique=True)
     created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class PaymentOrder(SQLModel, table=True):
+    """Server-side record of a Razorpay order and the plan it represents."""
+
+    __tablename__ = "payment_orders"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    plan: str
+    amount: int  # in paise
+    currency: str = "INR"
+    credits: int
+    provider_order_id: str = Field(index=True, unique=True)
+    provider_payment_id: Optional[str] = Field(default=None, index=True)
+    status: str = "created"  # created | paid | failed | expired
+    receipt: Optional[str] = None
+    expires_at: Optional[datetime] = None
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class PaymentEvent(SQLModel, table=True):
+    """Idempotency log for Razorpay webhooks."""
+
+    __tablename__ = "payment_events"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    provider_event_id: str = Field(index=True, unique=True)
+    event_type: str
+    payload_json: str
+    status: str = "processed"  # processed | ignored | failed
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    processed_at: Optional[datetime] = None
 
 class Feedback(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)

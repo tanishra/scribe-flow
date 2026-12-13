@@ -9,8 +9,8 @@ Source: [`Review.md`](../Review.md) §8. Update the status and add a PR link as 
 | S1 | P0 | `mock` login bypass | 1 | Fixed (Week 1) | Branch removed; regression test added |
 | S2 | P0 | Google token audience and `email_verified` not checked | 1 | Fixed (Week 1) | Audience, issuer, and verified-email checks added |
 | S3 | P1 | Integration tokens and password hash returned by APIs | 1, 5 | Fixed (Week 1) | `UserOut`/`AdminUserOut` return only integration status; Week 5 vault remains |
-| S4 | P0 | Payment plan tampering | 2 | Open | |
-| S5 | P0 | Payment replay | 2 | Open | |
+| S4 | P0 | Payment plan tampering | 2 | Fixed (Week 2) | Server-side plan/amount checks + Razorpay order lookup |
+| S5 | P0 | Payment replay | 2 | Fixed (Week 2) | Unique payment ID, exactly-once grant, webhook event idempotency |
 | S6 | P1 | Blog filename collisions | 3, 9 | Open | |
 | S7 | P1 | Public static drafts | 3, 9 | Open | |
 | S8 | P1 | Image filename path traversal | 3 | Open | |

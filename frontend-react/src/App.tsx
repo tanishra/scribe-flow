@@ -40,25 +40,12 @@ function MainLayout() {
         const res = await axios.post(`${apiUrl}/api/v1/payment/create-order`, { plan });
         const order = res.data;
 
-        if (order.mock) {
-            await axios.post(`${apiUrl}/api/v1/payment/verify`, {
-                razorpay_order_id: order.order_id,
-                razorpay_payment_id: "pay_mock_123",
-                razorpay_signature: "sig_mock_123",
-                plan: plan
-            });
-            await refreshUser();
-            setIsPricingOpen(false);
-            showNotification('success', "Credits Added Successfully!");
-            return;
-        }
-
         const options = {
             key: order.key,
             amount: order.amount,
-            currency: "INR",
+            currency: order.currency || "INR",
             name: "AuthoGraph AI",
-            description: plan === 'basic' ? "20 Blog Credits" : "50 Blog Credits",
+            description: `${order.credits} Blog Credits`,
             order_id: order.order_id,
             handler: async function (response: any) {
                 try {
@@ -66,13 +53,12 @@ function MainLayout() {
                         razorpay_order_id: response.razorpay_order_id,
                         razorpay_payment_id: response.razorpay_payment_id,
                         razorpay_signature: response.razorpay_signature,
-                        plan: plan
                     });
                     await refreshUser();
                     setIsPricingOpen(false);
                     showNotification('success', "Payment Successful! Credits added.");
-                } catch (err) {
-                    showNotification('error', "Verification failed. Please contact support.");
+                } catch (err: any) {
+                    showNotification('error', err.response?.data?.detail || "Verification failed. Please contact support.");
                 }
             },
             prefill: {

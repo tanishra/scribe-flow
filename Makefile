@@ -1,5 +1,5 @@
 .PHONY: install install-dev lint format typecheck test test-unit test-integration \
-	run-api run-worker migrate seed baseline health audit
+	run-api run-worker migrate seed baseline reconcile health audit
 
 install:
 	python -m pip install -r requirements.txt
@@ -40,6 +40,9 @@ seed:
 
 baseline:
 	python scripts/baseline_metrics.py
+
+reconcile:
+	python scripts/reconcile_payments.py
 
 health:
 	curl -fsS http://localhost:8000/healthz
