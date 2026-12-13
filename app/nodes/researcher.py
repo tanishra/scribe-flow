@@ -1,11 +1,13 @@
-from typing import List
 import asyncio
-from langchain_core.messages import SystemMessage, HumanMessage
-from ..schemas.models import State, EvidencePack
+
+from langchain_core.messages import HumanMessage, SystemMessage
+
 from ..prompts.templates import RESEARCH_SYSTEM
-from ..services.search_service import tavily_search
+from ..schemas.models import EvidencePack, State
 from ..services.llm_service import get_llm
 from ..services.logging_service import logger
+from ..services.search_service import tavily_search
+
 
 class ResearcherNode:
     def __init__(self):
@@ -13,7 +15,7 @@ class ResearcherNode:
 
     async def __call__(self, state: State) -> dict:
         queries = (state.get("queries", []) or [])
-        logger.info(f"--- RESEARCHER NODE START ---")
+        logger.info("--- RESEARCHER NODE START ---")
         logger.info(f"Executing {len(queries)} queries in parallel.")
         
         # Parallel execution of searches

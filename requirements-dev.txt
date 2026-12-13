@@ -1,0 +1,15 @@
+-r requirements.txt
+
+# Tests
+pytest==9.0.2
+pytest-asyncio==1.3.0
+pytest-cov==7.0.0
+httpx==0.28.1
+respx>=0.21,<1
+freezegun>=1.4,<2
+
+# Quality
+ruff==0.14.14
+mypy==1.19.1
+pre-commit>=3.7,<5
+pip-audit>=2.7,<3

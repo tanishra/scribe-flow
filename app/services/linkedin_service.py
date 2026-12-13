@@ -1,9 +1,10 @@
-import json
 import httpx
-from typing import Optional
-from .llm_service import get_llm
+from fastapi import HTTPException
 from langchain_core.messages import HumanMessage, SystemMessage
+
+from .llm_service import get_llm
 from .logging_service import logger
+
 
 class LinkedInService:
     @staticmethod

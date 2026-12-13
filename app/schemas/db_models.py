@@ -1,10 +1,13 @@
-from typing import Optional, List, Any
-import os
+from datetime import datetime
+from typing import Optional
+
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import String, TypeDecorator
-from sqlmodel import Field, SQLModel, Column, JSON
+from sqlmodel import Column, Field, SQLModel
 
-ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY")
+from ..settings import get_settings
+
+ENCRYPTION_KEY = get_settings().encryption_key
 if ENCRYPTION_KEY:
     fernet = Fernet(ENCRYPTION_KEY.encode())
 else:
@@ -31,8 +34,6 @@ class EncryptedString(TypeDecorator):
                 # Fallback for existing plaintext tokens before encryption was enabled
                 return value
         return value
-
-from datetime import datetime
 
 class User(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)

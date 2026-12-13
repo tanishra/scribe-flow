@@ -1,28 +1,32 @@
-import os
 import random
-import string
 import smtplib
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
+import string
 from datetime import datetime, timedelta
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 from typing import Optional
+
+from google.auth.transport import requests
+from google.oauth2 import id_token
 from jose import JWTError, jwt
 from sqlmodel import Session, select
-from ..schemas.db_models import User, OTP
+
+from ..schemas.db_models import User
 from ..services.logging_service import logger
-from google.oauth2 import id_token
-from google.auth.transport import requests
+from ..settings import get_settings
+
+settings = get_settings()
 
 # Secure keys
-SECRET_KEY = os.getenv("SECRET_KEY")
+SECRET_KEY = settings.secret_key
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7 
+ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7
 
 # SMTP Configuration
-SMTP_SERVER = os.getenv("SMTP_SERVER", "smtp.gmail.com")
-SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
-SMTP_USER = os.getenv("SMTP_USER") # Your email
-SMTP_PASSWORD = os.getenv("SMTP_PASSWORD") # Your App Password
+SMTP_SERVER = settings.smtp_server
+SMTP_PORT = settings.smtp_port
+SMTP_USER = settings.smtp_user
+SMTP_PASSWORD = settings.smtp_password
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     to_encode = data.copy()

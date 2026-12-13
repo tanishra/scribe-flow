@@ -1,8 +1,10 @@
-from langchain_core.messages import SystemMessage, HumanMessage
-from ..schemas.models import Task, Plan, EvidenceItem
+from langchain_core.messages import HumanMessage, SystemMessage
+
 from ..prompts.templates import WORKER_PROMPT
+from ..schemas.models import EvidenceItem, Plan, Task
 from ..services.llm_service import get_llm
 from ..services.logging_service import logger
+
 
 class WorkerNode:
     def __init__(self):

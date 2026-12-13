@@ -1,16 +1,18 @@
+from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.types import Send
-from langchain_core.messages import SystemMessage, HumanMessage
-from ..schemas.models import State, Plan
+
 from ..prompts.templates import ORCHESTRATION_PROMPT
+from ..schemas.models import Plan, State
 from ..services.llm_service import get_llm
 from ..services.logging_service import logger
+
 
 class OrchestratorNode:
     def __init__(self):
         self.llm = get_llm()
 
     async def __call__(self, state: State) -> dict:
-        logger.info(f"--- ORCHESTRATOR NODE START ---")
+        logger.info("--- ORCHESTRATOR NODE START ---")
         planner = self.llm.with_structured_output(Plan)
         evidence = state.get("evidence", [])
         mode = state.get("mode", "closed_book")

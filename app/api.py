@@ -1,32 +1,37 @@
-import uuid
+import asyncio
 import json
 import os
-import markdown
-import asyncio
-from typing import Dict, Optional, List, Any
-from fastapi import FastAPI, BackgroundTasks, HTTPException, APIRouter, Depends, Request, Body
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
-from pathlib import Path
-from sqlmodel import Session, select
+import uuid
 from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import markdown
+from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
-from fastapi.responses import HTMLResponse
+from slowapi.util import get_remote_address
+from sqlmodel import Session, select
+
+from .database import create_db_and_tables, get_session
+from .dependencies import get_current_user
+from .health import router as health_router
 
 # Internal package imports
-from .main import run, stream_run
-from .services.logging_service import logger
-from .database import create_db_and_tables, get_session
-from .routers import auth, payment, support, admin, publish
-from .dependencies import get_current_user
-from .schemas.db_models import User, Blog
-from .schemas.models import Plan, EvidenceItem
-from .utils.slug import slugify
+from .main import stream_run
+from .middleware import RequestIDMiddleware
 from .migrate import run_migrations
+from .routers import admin, auth, payment, publish, support
+from .schemas.db_models import Blog, User
+from .services.logging_service import logger
+from .settings import get_settings
+from .utils.slug import slugify
+
+settings = get_settings()
 
 # --- Security & Rate Limiting ---
 limiter = Limiter(key_func=get_remote_address)
@@ -55,14 +60,14 @@ async def log_requests(request: Request, call_next):
     return response
 
 # --- STRICT CORS ---
-ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:3000").split(",")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS,
+    allow_origins=settings.allowed_origins_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(RequestIDMiddleware)
 
 # Custom StaticFiles
 class CORSStaticFiles(StaticFiles):
@@ -296,32 +301,22 @@ async def generate_blog_task_streaming(job_id: str, topic: str, tone: str):
 
 # --- API Router Setup ---
 
-import sys
+app.include_router(health_router)
+
+
 @app.on_event("startup")
 def on_startup():
-    # Phase 1: Security - Enforce required secrets
-    required_secrets = ["SECRET_KEY", "DATABASE_URL"]
-    missing = []
-    for secret in required_secrets:
-        if not os.getenv(secret):
-            missing.append(secret)
+    logger.info("Starting AuthoGraph in %s mode", settings.environment)
 
-    if os.getenv("SECRET_KEY") == "SUPER_SECRET_KEY_PLEASE_CHANGE":
-        logger.error("CRITICAL: Default SECRET_KEY is in use. Please change it.")
-        sys.exit(1)
-
-    if missing:
-        logger.error(f"CRITICAL: Missing required environment variables: {', '.join(missing)}")
-        sys.exit(1)
-
-    # Note: os.chmod removed for security
+    # Local development convenience. Production schema changes go through Alembic.
     create_db_and_tables()
-    
+
     # Run lightweight schema migrations to add missing columns like 'thoughts_json'
     try:
         run_migrations()
     except Exception as e:
         logger.error(f"Schema migration failed during startup: {e}")
+
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(auth.router)
@@ -455,7 +450,9 @@ async def update_blog_content(
             return {"status": "success", "message": "Blog updated successfully"}
         except Exception as e:
             logger.error(f"Failed to save blog edit: {e}")
-            raise HTTPException(status_code=500, detail="Failed to save changes to file")
+            raise HTTPException(
+                status_code=500, detail="Failed to save changes to file"
+            ) from e
     raise HTTPException(status_code=400, detail="Blog file not found")
 
 @api_router.get("/public/blogs/{job_id}")
@@ -493,13 +490,12 @@ async def render_public_blog(job_id: str, session: Session = Depends(get_session
         relative_path = db_blog.download_url.lstrip("/").replace("static/", "")
         file_path = Path("outputs") / relative_path
         if file_path.exists(): content = file_path.read_text(encoding="utf-8")
-    import markdown
     html_body = markdown.markdown(content, extensions=['extra', 'codehilite', 'toc'])
-    api_base_url = "https://api.tanish.website"
+    api_base_url = settings.public_api_url
     html_body = html_body.replace('src="/static/', f'src="{api_base_url}/static/')
     title = db_blog.title or "AuthoGraph AI Blog"
     description = (db_blog.meta_description or "")[:160]
-    canonical_url = f"https://scribe-flow-sable.vercel.app/share/{job_id}"
+    canonical_url = settings.share_url(job_id)
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>{title}</title><meta name="description" content="{description}"><link rel="canonical" href="{canonical_url}"><meta name="author" content="AuthoGraph AI"><style>body {{ font-family: Georgia, serif; line-height: 1.8; max-width: 740px; margin: 50px auto; padding: 20px; color: #292929; }} h1 {{ font-family: sans-serif; font-size: 42px; }} img {{ max-width: 100%; height: auto; display: block; margin: 2em auto; }} pre {{ background: #f4f4f4; padding: 20px; overflow-x: auto; }}</style></head><body><article><header><h1>{title}</h1></header><section class="content">{html_body}</section></article></body></html>"""
 
 app.include_router(api_router)

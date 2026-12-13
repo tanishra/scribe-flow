@@ -1,30 +1,30 @@
 import shutil
 import uuid
-from pathlib import Path
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
-from sqlmodel import Session, select
 from datetime import datetime, timedelta
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from sqlmodel import Session, select
+
 from ..database import get_session
+from ..dependencies import get_current_user
 from ..schemas.auth_models import (
-    OTPRequest, 
-    OTPVerify, 
-    GoogleLogin, 
-    Token, 
-    UserOut, 
-    UserProfileUpdate
+    GoogleLogin,
+    OTPRequest,
+    OTPVerify,
+    Token,
+    UserOut,
+    UserProfileUpdate,
 )
-from ..schemas.db_models import User, OTP
-from ..services.logging_service import logger
+from ..schemas.db_models import OTP, User
 from ..services.auth_service import (
+    ACCESS_TOKEN_EXPIRE_MINUTES,
+    create_access_token,
     generate_otp_code,
     send_email_otp,
     verify_google_token,
-    create_access_token,
-    ACCESS_TOKEN_EXPIRE_MINUTES,
-    get_user_by_email,
-    create_user
 )
-from ..dependencies import get_current_user
+from ..services.logging_service import logger
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 

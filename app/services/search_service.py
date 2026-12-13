@@ -1,7 +1,9 @@
 from typing import List
+
 from langchain_community.tools.tavily_search import TavilySearchResults
+
 from .logging_service import logger
-import asyncio
+
 
 async def tavily_search(query: str, max_results: int = 5) -> List[dict]:
     logger.info(f"Initiating search for query: '{query}'")

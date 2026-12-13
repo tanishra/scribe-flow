@@ -1,16 +1,19 @@
-import os
+
 import razorpay
-import json
-from fastapi import APIRouter, Depends, Request, HTTPException
-from sqlmodel import Session, select
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from sqlmodel import Session
+
 from ..database import get_session
-from ..schemas.db_models import User, Transaction
 from ..dependencies import get_current_user
+from ..schemas.db_models import Transaction, User
+from ..settings import get_settings
+
+settings = get_settings()
 
 # Razorpay Keys from .env
-RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID")
-RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET")
+RAZORPAY_KEY_ID = settings.razorpay_key_id
+RAZORPAY_KEY_SECRET = settings.razorpay_key_secret
 
 # Initialize client only if keys exist to prevent startup crash if not using payments
 client = razorpay.Client(auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)) if RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET else None
@@ -60,7 +63,7 @@ async def create_order(req: OrderRequest, current_user: User = Depends(get_curre
             "key": RAZORPAY_KEY_ID
         }
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 @router.post("/verify")
 async def verify_payment(
@@ -110,5 +113,5 @@ async def verify_payment(
         session.commit()
         
         return {"status": "success", "message": f"Successfully added {reward} credits!"}
-    except Exception:
-        raise HTTPException(status_code=400, detail="Payment verification failed")
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Payment verification failed") from exc

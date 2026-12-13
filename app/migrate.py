@@ -1,6 +1,8 @@
-from sqlalchemy import text, inspect
+from sqlalchemy import inspect, text
+
 from .database import engine
 from .services.logging_service import logger
+
 
 def run_migrations():
     """

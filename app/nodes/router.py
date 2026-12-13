@@ -1,8 +1,10 @@
-from langchain_core.messages import SystemMessage, HumanMessage
-from ..schemas.models import State, RouterDecision
+from langchain_core.messages import HumanMessage, SystemMessage
+
 from ..prompts.templates import ROUTER_SYSTEM
+from ..schemas.models import RouterDecision, State
 from ..services.llm_service import get_llm
 from ..services.logging_service import logger
+
 
 class RouterNode:
     def __init__(self):
@@ -10,7 +12,7 @@ class RouterNode:
 
     async def __call__(self, state: State) -> dict:
         topic = state["topic"]
-        logger.info(f"--- ROUTER NODE START ---")
+        logger.info("--- ROUTER NODE START ---")
         logger.info(f"Processing topic: {topic}")
         
         decider = self.llm.with_structured_output(RouterDecision)

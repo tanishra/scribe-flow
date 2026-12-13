@@ -1,0 +1,48 @@
+.PHONY: install install-dev lint format typecheck test test-unit test-integration \
+	run-api run-worker migrate seed baseline health audit
+
+install:
+	python -m pip install -r requirements.txt
+
+install-dev:
+	python -m pip install -r requirements.txt -r requirements-dev.txt
+	pre-commit install
+
+lint:
+	ruff check app tests scripts
+
+format:
+	ruff format app tests scripts
+
+typecheck:
+	mypy app/settings.py app/middleware.py app/health.py
+
+test:
+	pytest
+
+test-unit:
+	pytest tests/unit
+
+test-integration:
+	pytest tests/integration
+
+run-api:
+	python -m uvicorn app.api:app --reload --port 8000
+
+run-worker:
+	@echo "The durable worker arrives in Week 6. The API still uses the in-process path for now."
+
+migrate:
+	alembic upgrade head
+
+seed:
+	python scripts/seed_dev.py
+
+baseline:
+	python scripts/baseline_metrics.py
+
+health:
+	curl -fsS http://localhost:8000/healthz
+
+audit:
+	pip-audit -r requirements.txt

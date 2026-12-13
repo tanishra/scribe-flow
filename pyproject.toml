@@ -1,0 +1,34 @@
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+exclude = ["archive", "frontend-react", "outputs", ".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+# FastAPI uses Depends() in defaults (B008). Legacy one-line statements are
+# tolerated until the module split in Weeks 10-11.
+ignore = ["E501", "B008", "E701"]
+
+[tool.ruff.lint.per-file-ignores]
+"app/api.py" = ["E402"]
+"tests/conftest.py" = ["E402"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+addopts = "-q"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["app/frontend.py"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+check_untyped_defs = true
+warn_unused_ignores = false
+exclude = ["archive", "frontend-react", "app/frontend.py"]

@@ -1,12 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException
-from sqlmodel import Session
+import smtplib
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, EmailStr
-from ..services.auth_service import SMTP_USER, SMTP_PASSWORD, SMTP_SERVER, SMTP_PORT
+from sqlmodel import Session
+
 from ..database import get_session
 from ..schemas.db_models import Feedback
-import smtplib
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
+from ..services.auth_service import SMTP_PASSWORD, SMTP_PORT, SMTP_SERVER, SMTP_USER
+from ..services.logging_service import logger
 
 router = APIRouter(prefix="/support", tags=["Support"])
 
@@ -44,7 +47,8 @@ async def send_feedback(req: FeedbackRequest, session: Session = Depends(get_ses
             server.starttls()
             server.login(SMTP_USER, SMTP_PASSWORD)
             server.sendmail(SMTP_USER, "tanishrajput9@gmail.com", msg.as_string())
-    except:
-        pass # Still return success if DB save worked
+    except Exception as exc:
+        # The feedback is already saved; email is best-effort.
+        logger.warning("Support email failed: %s", exc)
         
     return {"status": "success", "message": "Feedback received!"}

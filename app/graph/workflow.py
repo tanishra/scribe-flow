@@ -1,10 +1,12 @@
-from langgraph.graph import START, END, StateGraph
-from ..schemas.models import State
-from ..nodes.router import RouterNode, route_next
-from ..nodes.researcher import ResearcherNode
+from langgraph.graph import END, START, StateGraph
+
 from ..nodes.orchestrator import OrchestratorNode, fanout
+from ..nodes.reducer import ImageWorkerNode, ReducerNode
+from ..nodes.researcher import ResearcherNode
+from ..nodes.router import RouterNode, route_next
 from ..nodes.worker import WorkerNode
-from ..nodes.reducer import ReducerNode, ImageWorkerNode
+from ..schemas.models import State
+
 
 def create_workflow():
     # Initialize nodes

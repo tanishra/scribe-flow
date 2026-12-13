@@ -1,14 +1,16 @@
-from pathlib import Path
-import asyncio
 import json
+from pathlib import Path
+
+from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.types import Send
-from langchain_core.messages import SystemMessage, HumanMessage
-from ..schemas.models import State, GlobalImagePlan, ImageTask, ImageSpec, SEOData
+
 from ..prompts.templates import DECIDE_IMAGES_SYSTEM
-from ..services.llm_service import get_llm
+from ..schemas.models import ImageSpec, SEOData, State
 from ..services.image_service import generate_image_bytes
+from ..services.llm_service import get_llm
 from ..services.logging_service import logger
 from ..utils.slug import slugify
+
 
 class ImageWorkerNode:
     """Standalone worker for generating a single image in parallel."""
@@ -53,7 +55,7 @@ class ReducerNode:
         self.llm = get_llm()
 
     async def merge_content(self, state: State) -> dict:
-        logger.info(f"--- REDUCER: MERGING CONTENT START ---")
+        logger.info("--- REDUCER: MERGING CONTENT START ---")
         plan = state["plan"]
         ordered_sections = [md for _, md in sorted(state["sections"], key=lambda x: x[0])]
         logger.info(f"Merging {len(ordered_sections)} sections into final blog.")
@@ -62,7 +64,7 @@ class ReducerNode:
         return {"merged_md": merged_md}
 
     async def decide_images(self, state: State) -> dict:
-        logger.info(f"--- REDUCER: DECIDING IMAGES START (Optimized) ---")
+        logger.info("--- REDUCER: DECIDING IMAGES START (Optimized) ---")
         plan = state["plan"]
         
         tasks_summary = [{"id": t.id, "title": t.title, "goal": t.goal} for t in plan.tasks]
@@ -101,13 +103,13 @@ class ReducerNode:
 
     async def finalize_blog(self, state: State) -> dict:
         """Collects results, places images, and generates SEO data."""
-        logger.info(f"--- REDUCER: FINALIZING BLOG START ---")
+        logger.info("--- REDUCER: FINALIZING BLOG START ---")
         plan = state["plan"]
         sections_map = {task_id: content for task_id, content in state["sections"]}
         image_results = state.get("image_results", [])
 
         # Place images
-        for placeholder, replacement, success, task_id in image_results:
+        for placeholder, replacement, _success, task_id in image_results:
             if task_id in sections_map:
                 logger.debug(f"Attaching {placeholder} to section {task_id}")
                 sections_map[task_id] += f"\n\n{replacement}"

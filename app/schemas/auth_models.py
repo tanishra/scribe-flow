@@ -1,5 +1,7 @@
-from pydantic import BaseModel, EmailStr, Field
 from typing import Optional
+
+from pydantic import BaseModel, EmailStr, Field
+
 
 class OTPRequest(BaseModel):
     identifier: EmailStr = Field(..., description="A valid email address is required.")
