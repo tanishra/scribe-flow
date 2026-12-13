@@ -515,7 +515,7 @@ The output must strictly match the Plan schema.
 This should feel like a premium editorial + structured strategy document that delivers clarity, authority, connection, and real-world value across any domain.
 """
 
-WORKER_PROMPT = """
+WORKER_PROMPT = r"""
 You are a senior writer, content strategist, and expert blog architect.
 
 Your task is to write ONE section of a high-value, expert-level blog post in Markdown.

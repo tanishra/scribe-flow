@@ -1,5 +1,6 @@
 import re
 
+
 def slugify_hashnode(text: str) -> str:
     """
     Convert text into a URL-safe slug using hyphens (Standard for Hashnode).

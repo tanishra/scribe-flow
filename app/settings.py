@@ -1,0 +1,147 @@
+"""Typed application settings.
+
+All environment-dependent configuration should flow through this module.
+Importing it never performs I/O beyond reading ``.env``; call ``get_settings()``
+when you need validated values.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from cryptography.fernet import Fernet
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+Environment = Literal["development", "staging", "production", "test"]
+
+_INSECURE_SECRETS = {
+    "",
+    "change-me-to-a-long-random-string",
+    "dev-only-insecure-secret-change-me",
+    "SUPER_SECRET_KEY_PLEASE_CHANGE",
+}
+
+_PRODUCTION_REQUIRED = (
+    "secret_key",
+    "encryption_key",
+    "database_url",
+    "google_client_id",
+    "openai_api_key",
+    "public_app_url",
+    "public_api_url",
+)
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    # Application
+    environment: Environment = "development"
+    log_level: str = "INFO"
+    secret_key: str = Field(default="dev-only-insecure-secret-change-me")
+    encryption_key: str | None = None
+
+    # Database and cache
+    database_url: str = "sqlite:///database.db"
+    redis_url: str | None = None
+
+    # Public URLs
+    public_app_url: str = "http://localhost:5173"
+    public_api_url: str = "http://localhost:8000"
+    cdn_base_url: str = ""
+
+    # Auth
+    google_client_id: str | None = None
+    allowed_origins: str = "http://localhost:5173,http://localhost:3000"
+
+    # AI providers
+    openai_api_key: str | None = None
+    google_api_key: str | None = None
+    tavily_api_key: str | None = None
+
+    # Email
+    smtp_server: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+
+    # Payments
+    razorpay_key_id: str | None = None
+    razorpay_key_secret: str | None = None
+    razorpay_webhook_secret: str | None = None
+
+    # Observability
+    langsmith_tracing: bool = False
+    langsmith_endpoint: str = "https://api.smith.langchain.com"
+    langsmith_api_key: str | None = None
+    langsmith_project: str = "AuthoGraph-AI"
+
+    @field_validator("database_url")
+    @classmethod
+    def _normalise_database_url(cls, value: str) -> str:
+        # Many platforms provide postgres:// but SQLAlchemy expects postgresql://
+        if value.startswith("postgres://"):
+            return value.replace("postgres://", "postgresql://", 1)
+        return value
+
+    @model_validator(mode="after")
+    def _validate_environment(self) -> "Settings":
+        if self.environment in {"staging", "production"}:
+            missing = [
+                name for name in _PRODUCTION_REQUIRED if not getattr(self, name, None)
+            ]
+            if missing:
+                raise ValueError(
+                    "Missing required settings for "
+                    f"{self.environment}: {', '.join(sorted(missing))}"
+                )
+            if self.secret_key in _INSECURE_SECRETS or len(self.secret_key) < 32:
+                raise ValueError("SECRET_KEY must be a real random value of at least 32 characters")
+            if self.database_url.startswith("sqlite"):
+                raise ValueError("DATABASE_URL must be PostgreSQL in staging and production")
+            if self.environment == "production":
+                if not self.public_app_url.startswith("https://"):
+                    raise ValueError("PUBLIC_APP_URL must use HTTPS in production")
+                if not self.public_api_url.startswith("https://"):
+                    raise ValueError("PUBLIC_API_URL must use HTTPS in production")
+            try:
+                Fernet(self.encryption_key.encode() if self.encryption_key else b"")
+            except Exception as exc:
+                raise ValueError("ENCRYPTION_KEY must be a valid Fernet key") from exc
+        return self
+
+    @property
+    def allowed_origins_list(self) -> list[str]:
+        return [origin.strip() for origin in self.allowed_origins.split(",") if origin.strip()]
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment == "production"
+
+    def share_url(self, job_id: str) -> str:
+        return f"{self.public_app_url.rstrip('/')}/share/{job_id}"
+
+    def api_url(self, path: str) -> str:
+        return f"{self.public_api_url.rstrip('/')}/{path.lstrip('/')}"
+
+    def cdn_url(self, key: str) -> str:
+        if not self.cdn_base_url:
+            return self.api_url(f"static/{key.lstrip('/')}")
+        return f"{self.cdn_base_url.rstrip('/')}/{key.lstrip('/')}"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()
+
+
+def reset_settings() -> None:
+    """Clear the settings cache. Intended for tests."""
+    get_settings.cache_clear()

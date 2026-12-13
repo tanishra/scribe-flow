@@ -162,6 +162,28 @@ python -m uvicorn app.api:app --reload
 cd frontend-react && npm run dev
 ```
 
+### 4. Development Workflow
+
+```bash
+cp .env.example .env          # fill in the values you need
+make install-dev              # runtime + test/lint dependencies
+make migrate                  # apply Alembic migrations
+make seed                     # optional demo data
+make test                     # unit + integration tests
+make lint                     # Ruff
+make typecheck                # mypy on the new foundation modules
+make run-api                  # API on :8000
+```
+
+Health checks:
+
+```bash
+curl http://localhost:8000/healthz
+curl http://localhost:8000/readyz
+```
+
+See [`docs/week0.md`](docs/week0.md) for the current baseline and manual steps.
+
 ---
 
 ## Contribution

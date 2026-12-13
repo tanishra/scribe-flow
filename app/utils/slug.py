@@ -1,5 +1,6 @@
 import re
 
+
 def slugify(text: str) -> str:
     """
     Convert text into a URL-safe filename.

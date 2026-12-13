@@ -1,18 +1,20 @@
-from fastapi import APIRouter, Depends, HTTPException, Body
-from sqlmodel import Session, select
-from pathlib import Path
-import httpx
-import json
 import re
+from pathlib import Path
+
+import httpx
+from fastapi import APIRouter, Body, Depends, HTTPException
+from sqlmodel import Session, select
+
 from ..database import get_session
-from ..schemas.db_models import User, Blog
 from ..dependencies import get_current_user
-from ..services.logging_service import logger
+from ..schemas.db_models import Blog, User
 from ..services.linkedin_service import LinkedInService
-from ..utils.slug import slugify
+from ..services.logging_service import logger
+from ..settings import get_settings
 from ..utils.hashnode_slug import slugify_hashnode
 
 router = APIRouter(prefix="/publish", tags=["Publishing"])
+settings = get_settings()
 
 @router.get("/linkedin/teaser/{job_id}")
 async def get_linkedin_teaser(
@@ -40,7 +42,7 @@ async def get_linkedin_teaser(
         return {"teaser": teaser}
     except Exception as e:
         logger.error(f"Failed to generate LinkedIn teaser: {e}")
-        raise HTTPException(status_code=500, detail="AI failed to generate teaser.")
+        raise HTTPException(status_code=500, detail="AI failed to generate teaser.") from e
 
 @router.post("/linkedin/{job_id}")
 async def publish_to_linkedin(
@@ -57,7 +59,7 @@ async def publish_to_linkedin(
     if not db_blog or db_blog.status != "completed":
         raise HTTPException(status_code=404, detail="Blog not found or not completed.")
 
-    article_url = f"https://scribe-flow-sable.vercel.app/share/{job_id}"
+    article_url = settings.share_url(job_id)
     
     try:
         result = await LinkedInService.publish_post(
@@ -75,7 +77,7 @@ async def publish_to_linkedin(
         return {"status": "success", "message": "Successfully posted to LinkedIn!", "url": db_blog.linkedin_url}
     except Exception as e:
         logger.error(f"LinkedIn Publishing Error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 @router.post("/devto/{job_id}")
 async def publish_to_devto(
@@ -104,8 +106,8 @@ async def publish_to_devto(
     if not content:
         raise HTTPException(status_code=400, detail="Blog content is empty.")
 
-    scribe_flow_url = f"https://scribe-flow-sable.vercel.app/share/{job_id}"
-    backend_url = "https://api.tanish.website"
+    scribe_flow_url = settings.share_url(job_id)
+    backend_url = settings.public_api_url
     content = content.replace("(/static/", f"({backend_url}/static/")
 
     raw_tags = [t.strip() for t in (db_blog.keywords or "ai, automation").split(",")]
@@ -150,7 +152,7 @@ async def publish_to_devto(
             else:
                 raise HTTPException(status_code=response.status_code, detail=f"Dev.to Error: {response.text}")
         except Exception as e:
-            raise HTTPException(status_code=500, detail=str(e))
+            raise HTTPException(status_code=500, detail=str(e)) from e
 
 @router.post("/hashnode/{job_id}")
 async def publish_to_hashnode(
@@ -173,8 +175,8 @@ async def publish_to_hashnode(
         if file_path.exists():
             content = file_path.read_text(encoding="utf-8")
 
-    scribe_flow_url = f"https://scribe-flow-sable.vercel.app/share/{job_id}"
-    backend_url = "https://api.tanish.website"
+    scribe_flow_url = settings.share_url(job_id)
+    backend_url = settings.public_api_url
     
     # Replace all static paths with absolute URLs
     content = content.replace("(/static/", f"({backend_url}/static/")
@@ -266,7 +268,7 @@ async def publish_to_hashnode(
             }
         except Exception as e:
             logger.error(f"Failed to connect to Hashnode: {e}")
-            raise HTTPException(status_code=500, detail=str(e))
+            raise HTTPException(status_code=500, detail=str(e)) from e
 
 @router.post("/medium/{job_id}")
 async def publish_to_medium(
@@ -289,8 +291,8 @@ async def publish_to_medium(
         if file_path.exists():
             content = file_path.read_text(encoding="utf-8")
 
-    scribe_flow_url = f"https://scribe-flow-sable.vercel.app/share/{job_id}"
-    backend_url = "https://api.tanish.website"
+    scribe_flow_url = settings.share_url(job_id)
+    backend_url = settings.public_api_url
     content = content.replace("(/static/", f"({backend_url}/static/")
 
     headers = {
@@ -333,4 +335,4 @@ async def publish_to_medium(
 
         except Exception as e:
             logger.error(f"Medium integration failure: {e}")
-            raise HTTPException(status_code=500, detail=str(e))
+            raise HTTPException(status_code=500, detail=str(e)) from e

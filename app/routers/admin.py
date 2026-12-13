@@ -1,11 +1,13 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlmodel import Session, select, func, delete
-from typing import List, Optional, Dict
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import List
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlmodel import Session, func, select
+
 from ..database import get_session
-from ..schemas.db_models import User, Blog, Feedback, Transaction
 from ..dependencies import get_current_user
+from ..schemas.db_models import Blog, Feedback, Transaction, User
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -21,10 +23,18 @@ async def get_stats(session: Session = Depends(get_session), _ = Depends(check_a
     total_feedback = session.exec(select(func.count(Feedback.id))).one()
     
     # Integration Stats
-    devto_published = session.exec(select(func.count(Blog.id)).where(Blog.devto_url != None)).one()
-    hashnode_published = session.exec(select(func.count(Blog.id)).where(Blog.hashnode_url != None)).one()
-    medium_published = session.exec(select(func.count(Blog.id)).where(Blog.medium_url != None)).one()
-    linkedin_published = session.exec(select(func.count(Blog.id)).where(Blog.linkedin_url != None)).one()
+    devto_published = session.exec(
+        select(func.count(Blog.id)).where(Blog.devto_url.is_not(None))
+    ).one()
+    hashnode_published = session.exec(
+        select(func.count(Blog.id)).where(Blog.hashnode_url.is_not(None))
+    ).one()
+    medium_published = session.exec(
+        select(func.count(Blog.id)).where(Blog.medium_url.is_not(None))
+    ).one()
+    linkedin_published = session.exec(
+        select(func.count(Blog.id)).where(Blog.linkedin_url.is_not(None))
+    ).one()
     
     # Revenue Stats (from transactions table)
     # amount is in paise

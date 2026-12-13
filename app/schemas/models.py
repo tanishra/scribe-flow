@@ -1,7 +1,10 @@
 from __future__ import annotations
+
 import operator
-from typing import TypedDict, List, Annotated, Literal, Optional, Dict
+from typing import Annotated, Dict, List, Literal, Optional, TypedDict
+
 from pydantic import BaseModel, Field
+
 
 class Task(BaseModel):
     id: int

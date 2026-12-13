@@ -1,8 +1,12 @@
-import os
 import asyncio
+
 from google import genai
 from google.genai import types
+
+from ..settings import get_settings
 from .logging_service import logger
+
+settings = get_settings()
 
 
 async def generate_image_bytes(prompt: str) -> bytes:
@@ -12,7 +16,7 @@ async def generate_image_bytes(prompt: str) -> bytes:
     """
     logger.info(f"Generating Gemini image with prompt: {prompt}...")
 
-    api_key = os.environ.get("GOOGLE_API_KEY")
+    api_key = settings.google_api_key
     if not api_key:
         logger.error("GOOGLE_API_KEY not found in environment variables.")
         raise RuntimeError("GOOGLE_API_KEY is not set.")
@@ -59,4 +63,4 @@ async def generate_image_bytes(prompt: str) -> bytes:
 
     except Exception as e:
         logger.error(f"Gemini Image API request failed: {e}")
-        raise RuntimeError(f"Gemini Generation Failed: {str(e)}")
+        raise RuntimeError(f"Gemini Generation Failed: {str(e)}") from e
