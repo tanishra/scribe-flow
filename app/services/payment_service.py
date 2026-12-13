@@ -125,6 +125,9 @@ class RazorpayGateway:
                     "currency": currency,
                     "receipt": receipt,
                     "notes": notes,
+                    # Capture automatically so payment.captured is the event we
+                    # can credit against.
+                    "payment_capture": 1,
                 }
             )
         except PaymentError:
