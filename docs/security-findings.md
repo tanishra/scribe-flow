@@ -35,3 +35,5 @@ Source: [`Review.md`](../Review.md) §8. Update the status and add a PR link as 
 | S27 | P1 | In-memory streams lost on restart; wrong-worker SSE | 7 | Fixed (Week 7) | Postgres `job_events`, cursor SSE, polling fallback, no `StreamManager` |
 | S28 | P1 | Mutable credits without an audit trail | 8 | Fixed (Week 8) | `credit_ledger`, per-job holds, idempotent grants/refunds, daily reconciliation |
 | S29 | P1 | Content tied to one server's local disk | 9 | Fixed (Week 9) | Storage port, S3/R2 adapter, assets, signed URLs, CDN, dual-read migration |
+| S30 | P1 | SDK clients constructed inside nodes and services | 10 | Fixed (Week 10) | Ports, adapters, and `app/container.py`; nodes receive injected ports |
+| S31 | P1 | SQL composed in routers and services | 10 | Fixed (Week 10) | Repositories own queries; `UnitOfWork` owns session/commit boundaries |

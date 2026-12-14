@@ -1,11 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from ..database import get_session
 from ..dependencies import get_current_user
 from ..rate_limit import limiter
-from ..schemas.db_models import PaymentOrder, User
+from ..repositories.payments import PaymentRepository
+from ..schemas.db_models import User
 from ..services import audit_service, payment_service
 from ..services.logging_service import logger
 from ..settings import get_settings
@@ -155,9 +156,7 @@ def get_order(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    order = session.exec(
-        select(PaymentOrder).where(PaymentOrder.provider_order_id == order_id)
-    ).first()
+    order = PaymentRepository(session).get_order_by_provider_id(order_id)
     if not order or order.user_id != current_user.id:
         raise HTTPException(status_code=404, detail="Payment order not found.")
     return {

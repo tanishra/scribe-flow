@@ -2,15 +2,15 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.types import Send
 
 from ..ports.events import emit_event
+from ..ports.llm import LLM
 from ..prompts.templates import ORCHESTRATION_PROMPT
 from ..schemas.models import Plan, State
-from ..services.llm_service import get_llm
 from ..services.logging_service import logger
 
 
 class OrchestratorNode:
-    def __init__(self):
-        self.llm = get_llm()
+    def __init__(self, llm: LLM):
+        self.llm = llm
 
     async def __call__(self, state: State) -> dict:
         logger.info("--- ORCHESTRATOR NODE START ---")

@@ -14,15 +14,42 @@ from datetime import datetime, timedelta
 from typing import Any, Optional
 from uuid import uuid4
 
-import razorpay
 from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, select
+from sqlmodel import Session
 
+from ..domain.payments import (
+    PaymentConfigurationError as PaymentConfigurationError,
+)
+from ..domain.payments import (
+    PaymentConflict as PaymentConflict,
+)
+from ..domain.payments import (
+    PaymentError as PaymentError,
+)
+from ..domain.payments import (
+    PaymentGatewayError as PaymentGatewayError,
+)
+from ..domain.payments import (
+    PaymentMismatch as PaymentMismatch,
+)
+from ..domain.payments import (
+    PaymentNotCaptured as PaymentNotCaptured,
+)
+from ..domain.payments import (
+    PaymentNotFound as PaymentNotFound,
+)
+from ..domain.payments import (
+    PaymentSignatureError as PaymentSignatureError,
+)
+from ..domain.payments import (
+    UnknownPlan as UnknownPlan,
+)
+from ..ports.payments import PaymentGateway
+from ..repositories.payments import PaymentRepository
+from ..repositories.users import UserRepository
 from ..schemas.db_models import PaymentEvent, PaymentOrder, Transaction, User
-from ..settings import get_settings
 from .credit_service import credit_service
-from .logging_service import logger
 
 
 class Plan(BaseModel):
@@ -37,42 +64,6 @@ PLANS: dict[str, Plan] = {
     "basic": Plan(id="basic", name="Creator Pack", price_paise=99900, credits=20),
     "pro": Plan(id="pro", name="Power User", price_paise=199900, credits=50),
 }
-
-
-class PaymentError(Exception):
-    status_code = 400
-
-
-class UnknownPlan(PaymentError):
-    status_code = 400
-
-
-class PaymentConfigurationError(PaymentError):
-    status_code = 503
-
-
-class PaymentGatewayError(PaymentError):
-    status_code = 502
-
-
-class PaymentSignatureError(PaymentError):
-    status_code = 400
-
-
-class PaymentNotFound(PaymentError):
-    status_code = 404
-
-
-class PaymentConflict(PaymentError):
-    status_code = 409
-
-
-class PaymentNotCaptured(PaymentError):
-    status_code = 409
-
-
-class PaymentMismatch(PaymentError):
-    status_code = 400
 
 
 @dataclass
@@ -92,99 +83,13 @@ def public_plans() -> list[Plan]:
     return list(PLANS.values())
 
 
-class RazorpayGateway:
-    """Small adapter around the Razorpay SDK, easy to fake in tests."""
-
-    def __init__(self) -> None:
-        settings = get_settings()
-        self.webhook_secret = settings.razorpay_webhook_secret
-        self.client = (
-            razorpay.Client(
-                auth=(settings.razorpay_key_id, settings.razorpay_key_secret)
-            )
-            if settings.razorpay_key_id and settings.razorpay_key_secret
-            else None
-        )
-
-    def _client(self):
-        if not self.client:
-            raise PaymentConfigurationError("Razorpay is not configured.")
-        return self.client
-
-    def create_order(
-        self,
-        *,
-        amount: int,
-        currency: str,
-        receipt: str,
-        notes: dict[str, str],
-    ) -> dict[str, Any]:
-        try:
-            return self._client().order.create(
-                {
-                    "amount": amount,
-                    "currency": currency,
-                    "receipt": receipt,
-                    "notes": notes,
-                    # Capture automatically so payment.captured is the event we
-                    # can credit against.
-                    "payment_capture": 1,
-                }
-            )
-        except PaymentError:
-            raise
-        except Exception as exc:
-            logger.error("Razorpay order creation failed: %s", exc)
-            raise PaymentGatewayError("Could not create a payment order.") from exc
-
-    def fetch_order(self, order_id: str) -> dict[str, Any]:
-        try:
-            return self._client().order.fetch(order_id)
-        except PaymentError:
-            raise
-        except Exception as exc:
-            logger.error("Razorpay order fetch failed: %s", exc)
-            raise PaymentGatewayError("Could not load the payment order.") from exc
-
-    def fetch_payment(self, payment_id: str) -> dict[str, Any]:
-        try:
-            return self._client().payment.fetch(payment_id)
-        except PaymentError:
-            raise
-        except Exception as exc:
-            logger.error("Razorpay payment fetch failed: %s", exc)
-            raise PaymentGatewayError("Could not load the payment.") from exc
-
-    def verify_payment_signature(self, params: dict[str, str]) -> None:
-        try:
-            self._client().utility.verify_payment_signature(params)
-        except razorpay.errors.SignatureVerificationError as exc:
-            raise PaymentSignatureError("Payment signature verification failed.") from exc
-        except PaymentError:
-            raise
-        except Exception as exc:
-            logger.error("Razorpay signature verification failed: %s", exc)
-            raise PaymentSignatureError("Payment signature verification failed.") from exc
-
-    def verify_webhook_signature(self, body: str, signature: str) -> None:
-        if not self.webhook_secret:
-            raise PaymentConfigurationError("RAZORPAY_WEBHOOK_SECRET is not configured.")
-        try:
-            self._client().utility.verify_webhook_signature(
-                body,
-                signature,
-                self.webhook_secret,
-            )
-        except razorpay.errors.SignatureVerificationError as exc:
-            raise PaymentSignatureError("Webhook signature verification failed.") from exc
-        except PaymentError:
-            raise
-        except Exception as exc:
-            logger.error("Razorpay webhook verification failed: %s", exc)
-            raise PaymentSignatureError("Webhook signature verification failed.") from exc
+gateway: PaymentGateway | None = None
 
 
-gateway = RazorpayGateway()
+def _gateway() -> PaymentGateway:
+    if gateway is None:
+        raise PaymentConfigurationError("Razorpay is not configured.")
+    return gateway
 
 
 def _utcnow() -> datetime:
@@ -235,7 +140,7 @@ def create_payment_order(
     plan = get_plan(plan_id)
     receipt = f"authograph_{user.id}_{uuid4().hex[:12]}"
 
-    entity = gateway.create_order(
+    entity = _gateway().create_order(
         amount=plan.price_paise,
         currency=plan.currency,
         receipt=receipt,
@@ -273,9 +178,9 @@ def grant_credits_once(
     payment_id: str,
 ) -> GrantResult:
     """Grant the order's credits exactly once, keyed by payment ID."""
-    existing = session.exec(
-        select(Transaction).where(Transaction.razorpay_payment_id == payment_id)
-    ).first()
+    existing = PaymentRepository(session).get_transaction_by_payment_id(
+        payment_id
+    )
     if existing:
         if existing.razorpay_order_id != order.provider_order_id:
             raise PaymentConflict("This payment is already used for another order.")
@@ -287,7 +192,7 @@ def grant_credits_once(
             session.commit()
         return GrantResult(transaction=existing, already_processed=True)
 
-    user = session.get(User, order.user_id)
+    user = UserRepository(session).get(order.user_id)
     if not user:
         raise PaymentNotFound("The user for this order no longer exists.")
 
@@ -321,9 +226,9 @@ def grant_credits_once(
         session.refresh(transaction)
     except IntegrityError as exc:
         session.rollback()
-        existing = session.exec(
-            select(Transaction).where(Transaction.razorpay_payment_id == payment_id)
-        ).first()
+        existing = PaymentRepository(session).get_transaction_by_payment_id(
+            payment_id
+        )
         if existing:
             return GrantResult(transaction=existing, already_processed=True)
         raise PaymentConflict("This payment was already processed.") from exc
@@ -338,16 +243,14 @@ def verify_checkout_payment(
     payment_id: str,
     signature: str,
 ) -> GrantResult:
-    order = session.exec(
-        select(PaymentOrder).where(PaymentOrder.provider_order_id == order_id)
-    ).first()
+    order = PaymentRepository(session).get_order_by_provider_id(order_id)
     if not order or order.user_id != user.id:
         raise PaymentNotFound("Payment order not found.")
 
     if order.status == "paid":
-        existing = session.exec(
-            select(Transaction).where(Transaction.razorpay_payment_id == payment_id)
-        ).first()
+        existing = PaymentRepository(session).get_transaction_by_payment_id(
+            payment_id
+        )
         if existing:
             return GrantResult(transaction=existing, already_processed=True)
         raise PaymentConflict("This order has already been paid.")
@@ -361,7 +264,7 @@ def verify_checkout_payment(
         session.commit()
         raise PaymentConflict("This payment order has expired.")
 
-    gateway.verify_payment_signature(
+    _gateway().verify_payment_signature(
         {
             "razorpay_order_id": order_id,
             "razorpay_payment_id": payment_id,
@@ -369,8 +272,8 @@ def verify_checkout_payment(
         }
     )
 
-    order_entity = gateway.fetch_order(order_id)
-    payment_entity = gateway.fetch_payment(payment_id)
+    order_entity = _gateway().fetch_order(order_id)
+    payment_entity = _gateway().fetch_payment(payment_id)
     _validate_order_entity(order, order_entity)
     _validate_payment_entity(order, payment_entity)
 
@@ -401,7 +304,7 @@ def handle_webhook(
     signature: str,
     header_event_id: Optional[str],
 ) -> tuple[PaymentEvent, bool]:
-    gateway.verify_webhook_signature(raw_body, signature)
+    _gateway().verify_webhook_signature(raw_body, signature)
 
     try:
         payload = json.loads(raw_body)
@@ -413,9 +316,7 @@ def handle_webhook(
     event_type = payload.get("event") or "unknown"
     event_id = _event_id(raw_body, header_event_id)
 
-    existing = session.exec(
-        select(PaymentEvent).where(PaymentEvent.provider_event_id == event_id)
-    ).first()
+    existing = PaymentRepository(session).get_event(event_id)
     if existing:
         return existing, True
 
@@ -431,11 +332,9 @@ def handle_webhook(
     try:
         if event_type == "payment.captured":
             entity = _payment_entity(payload)
-            order = session.exec(
-                select(PaymentOrder).where(
-                    PaymentOrder.provider_order_id == entity.get("order_id")
-                )
-            ).first()
+            order = PaymentRepository(session).get_order_by_provider_id(
+                str(entity.get("order_id"))
+            )
             if not order:
                 event.status = "ignored"
             else:
@@ -446,11 +345,9 @@ def handle_webhook(
                 grant_credits_once(session, order, entity["id"])
         elif event_type == "payment.failed":
             entity = _payment_entity(payload)
-            order = session.exec(
-                select(PaymentOrder).where(
-                    PaymentOrder.provider_order_id == entity.get("order_id")
-                )
-            ).first()
+            order = PaymentRepository(session).get_order_by_provider_id(
+                str(entity.get("order_id"))
+            )
             if order and order.status != "paid":
                 order.status = "failed"
                 order.updated_at = _utcnow()
@@ -463,16 +360,12 @@ def handle_webhook(
                 refund_amount = int(entity.get("amount") or 0)
             except (TypeError, ValueError) as exc:
                 raise PaymentMismatch("Refund amount is invalid.") from exc
-            transaction = session.exec(
-                select(Transaction).where(
-                    Transaction.razorpay_payment_id == payment_id
-                )
-            ).first()
-            order = session.exec(
-                select(PaymentOrder).where(
-                    PaymentOrder.provider_payment_id == payment_id
-                )
-            ).first()
+            transaction = PaymentRepository(
+                session
+            ).get_transaction_by_payment_id(payment_id or "")
+            order = PaymentRepository(session).get_order_by_payment_id(
+                payment_id or ""
+            )
             if transaction and order and refund_amount == order.amount:
                 credit_service.refund(
                     session,
@@ -497,9 +390,7 @@ def handle_webhook(
         session.refresh(event)
     except IntegrityError as exc:
         session.rollback()
-        existing = session.exec(
-            select(PaymentEvent).where(PaymentEvent.provider_event_id == event_id)
-        ).first()
+        existing = PaymentRepository(session).get_event(event_id)
         if existing:
             return existing, True
         raise PaymentConflict("Webhook event was already processed.") from exc
@@ -514,15 +405,9 @@ def reconcile_payments(session: Session) -> list[dict[str, Any]]:
     """Return mismatches between paid orders, transactions, and amounts."""
     mismatches: list[dict[str, Any]] = []
 
-    paid_orders = session.exec(
-        select(PaymentOrder).where(PaymentOrder.status == "paid")
-    ).all()
-    for order in paid_orders:
-        txn = session.exec(
-            select(Transaction).where(
-                Transaction.razorpay_order_id == order.provider_order_id
-            )
-        ).first()
+    repo = PaymentRepository(session)
+    for order in repo.list_paid_orders():
+        txn = repo.get_transaction_by_order_id(order.provider_order_id)
         if not txn:
             mismatches.append(
                 {
@@ -556,13 +441,8 @@ def reconcile_payments(session: Session) -> list[dict[str, Any]]:
                 }
             )
 
-    transactions = session.exec(select(Transaction)).all()
-    for txn in transactions:
-        order = session.exec(
-            select(PaymentOrder).where(
-                PaymentOrder.provider_order_id == txn.razorpay_order_id
-            )
-        ).first()
+    for txn in repo.list_transactions():
+        order = repo.get_order_by_provider_id(txn.razorpay_order_id)
         if not order:
             mismatches.append(
                 {

@@ -2,12 +2,17 @@ from datetime import datetime, timedelta
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlmodel import Session, func, select
+from sqlmodel import Session
 
 from ..database import get_session
 from ..dependencies import get_current_user
+from ..repositories.blogs import BlogRepository
+from ..repositories.feedback import FeedbackRepository
+from ..repositories.payments import PaymentRepository
+from ..repositories.publications import PublicationRepository
+from ..repositories.users import UserRepository
 from ..schemas.auth_models import AdminUserOut
-from ..schemas.db_models import AuditLog, Blog, Feedback, Transaction, User
+from ..schemas.db_models import AuditLog, Feedback, User
 from ..services import audit_service, job_service, session_service, storage_service
 from ..services.auth_service import build_admin_user_out
 from ..services.credit_service import CreditError
@@ -22,48 +27,31 @@ def check_admin(current_user: User = Depends(get_current_user)):
 
 @router.get("/stats")
 async def get_stats(session: Session = Depends(get_session), _ = Depends(check_admin)):
-    total_users = session.exec(select(func.count(User.id))).one()
-    total_blogs = session.exec(select(func.count(Blog.id))).one()
-    total_feedback = session.exec(select(func.count(Feedback.id))).one()
-    
-    # Integration Stats
-    devto_published = session.exec(
-        select(func.count(Blog.id)).where(Blog.devto_url.is_not(None))
-    ).one()
-    hashnode_published = session.exec(
-        select(func.count(Blog.id)).where(Blog.hashnode_url.is_not(None))
-    ).one()
-    medium_published = session.exec(
-        select(func.count(Blog.id)).where(Blog.medium_url.is_not(None))
-    ).one()
-    linkedin_published = session.exec(
-        select(func.count(Blog.id)).where(Blog.linkedin_url.is_not(None))
-    ).one()
-    
-    # Revenue Stats (from transactions table)
-    # amount is in paise
-    total_revenue_paise = session.exec(select(func.sum(Transaction.amount))).one() or 0
-    total_revenue = total_revenue_paise / 100
+    total_users = UserRepository(session).count()
+    total_blogs = BlogRepository(session).count()
+    total_feedback = FeedbackRepository(session).count()
+
+    published = PublicationRepository(session).published_counts()
+    total_revenue = PaymentRepository(session).total_revenue_paise() / 100
 
     return {
         "total_users": total_users,
         "total_blogs": total_blogs,
         "total_feedback": total_feedback,
-        "devto_published": devto_published,
-        "hashnode_published": hashnode_published,
-        "medium_published": medium_published,
-        "linkedin_published": linkedin_published,
+        "devto_published": published["devto"],
+        "hashnode_published": published["hashnode"],
+        "medium_published": published["medium"],
+        "linkedin_published": published["linkedin"],
         "total_revenue": total_revenue
     }
 
 @router.get("/transactions")
 async def list_transactions(session: Session = Depends(get_session), _ = Depends(check_admin)):
     """Fetch all successful credit purchases with user details."""
-    statement = select(Transaction, User.full_name, User.email).join(User, Transaction.user_id == User.id).order_by(Transaction.created_at.desc())
-    results = session.exec(statement).all()
-    
     txns = []
-    for txn, name, email in results:
+    for txn, name, email in PaymentRepository(
+        session
+    ).list_transactions_with_users():
         d = txn.model_dump()
         d["user_name"] = name or "Anonymous"
         d["user_email"] = email
@@ -80,15 +68,15 @@ async def get_growth_data(session: Session = Depends(get_session), _ = Depends(c
         end_of_day = datetime.combine(target_date + timedelta(days=1), datetime.min.time())
         
         # Cumulative total up to this day
-        total_count = session.exec(
-            select(func.count(User.id)).where(User.created_at < end_of_day)
-        ).one()
+        users = UserRepository(session)
+        total_count = users.count_created_before(end_of_day)
         
         # New users strictly on this day
         start_of_day = datetime.combine(target_date, datetime.min.time())
-        daily_new = session.exec(
-            select(func.count(User.id)).where(User.created_at >= start_of_day, User.created_at < end_of_day)
-        ).one()
+        daily_new = UserRepository(session).count_created_between(
+            start_of_day,
+            end_of_day,
+        )
         
         growth.append({
             "date": target_date.strftime("%b %d"), 
@@ -102,7 +90,7 @@ async def list_users(
     session: Session = Depends(get_session),
     _: User = Depends(check_admin),
 ):
-    users = session.exec(select(User).order_by(User.created_at.desc())).all()
+    users = UserRepository(session).list_newest()
     return [build_admin_user_out(user, session) for user in users]
 
 @router.post("/users/{user_id}/credits")
@@ -113,7 +101,7 @@ async def update_user_credits(
     current_admin: User = Depends(check_admin),
 ):
     """Admin only: Manually update a user's credit balance."""
-    user = session.get(User, user_id)
+    user = UserRepository(session).get(user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -148,7 +136,7 @@ async def toggle_user_status(
     current_admin: User = Depends(check_admin),
 ):
     """Soft Delete: Mark user as inactive instead of deleting history."""
-    user = session.get(User, user_id)
+    user = UserRepository(session).get(user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -178,11 +166,8 @@ async def toggle_user_status(
 @router.get("/blogs")
 async def list_all_blogs(session: Session = Depends(get_session), _ = Depends(check_admin)):
     """Join Blog and User tables to show who created what."""
-    statement = select(Blog, User.full_name, User.email).join(User, Blog.user_id == User.id).order_by(Blog.created_at.desc())
-    results = session.exec(statement).all()
-    
     blogs_with_users = []
-    for blog, name, email in results:
+    for blog, name, email in BlogRepository(session).list_with_users():
         blog_dict = blog.model_dump()
         blog_dict["user_name"] = name or "Anonymous"
         blog_dict["user_email"] = email
@@ -193,7 +178,7 @@ async def list_all_blogs(session: Session = Depends(get_session), _ = Depends(ch
 @router.get("/blogs/{job_id}")
 async def get_blog_detail(job_id: str, session: Session = Depends(get_session), _ = Depends(check_admin)):
     """Fetch full blog content and details for admin review."""
-    db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+    db_blog = BlogRepository(session).get(job_id)
     if not db_blog:
         raise HTTPException(status_code=404, detail="Blog not found")
     
@@ -212,7 +197,7 @@ async def update_blog_status(
     current_admin: User = Depends(check_admin),
 ):
     """Admin only: Manually update a blog's generation status."""
-    db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+    db_blog = BlogRepository(session).get(job_id)
     if not db_blog:
         raise HTTPException(status_code=404, detail="Blog not found")
 
@@ -261,4 +246,4 @@ async def list_audit_log(
 
 @router.get("/feedback", response_model=List[Feedback])
 async def list_feedback(session: Session = Depends(get_session), _ = Depends(check_admin)):
-    return session.exec(select(Feedback).order_by(Feedback.created_at.desc())).all()
+    return FeedbackRepository(session).list_newest()

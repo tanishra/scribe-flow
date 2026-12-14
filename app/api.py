@@ -19,9 +19,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from sqlmodel import Session, select
+from sqlmodel import Session
 
-from .adapters.events_postgres import event_store
+from .container import get_container
 from .database import create_db_and_tables, get_session
 from .dependencies import (
     get_current_user,
@@ -34,11 +34,14 @@ from .health import router as health_router
 # Internal package imports
 from .middleware import RequestIDMiddleware, RequestSizeLimitMiddleware
 from .migrate import run_migrations
+from .ports.queue import QueueUnavailable
 from .rate_limit import limiter
+from .repositories.blogs import BlogRepository
+from .repositories.unit_of_work import UnitOfWork
 from .routers import admin, auth, payment, publish, support
 from .schemas.db_models import Blog, User
 from .schemas.events import JobEventOut
-from .services import asset_service, generation_service, job_service, queue_service, storage_service
+from .services import asset_service, generation_service, job_service, storage_service
 from .services.auth_service import create_stream_token, decode_stream_token
 from .services.content_safety import sanitize_html
 from .services.credit_service import InsufficientCredits
@@ -151,7 +154,7 @@ async def _publish_job_event(
     payload: dict,
 ) -> None:
     try:
-        await event_store.publish(job_id, event_type, payload)
+        await get_container().events.publish(job_id, event_type, payload)
     except Exception as exc:
         logger.error(
             "Could not publish %s event for job %s: %s",
@@ -161,9 +164,13 @@ async def _publish_job_event(
         )
 
 
+def _get_blog(session: Session, job_id: str) -> Blog | None:
+    return BlogRepository(session).get(job_id)
+
+
 def _blog_is_cancelled(job_id: str) -> bool:
     with next(get_session()) as session:
-        blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+        blog = _get_blog(session, job_id)
         return bool(blog and blog.status == "abandoned")
 
 
@@ -174,7 +181,7 @@ def _cancel_in_process_job(job_id: str) -> None:
             job_service.cancel_job(session, job_id)
             return
 
-        blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+        blog = _get_blog(session, job_id)
         if blog and blog.status in {"queued", "processing"}:
             credits.release(session, blog.user_id, job_id, commit=False)
             blog.status = "abandoned"
@@ -185,7 +192,7 @@ def _cancel_in_process_job(job_id: str) -> None:
 
 def _fail_in_process_job(job_id: str, error: str) -> None:
     with next(get_session()) as session:
-        blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+        blog = _get_blog(session, job_id)
         if blog and blog.status not in {"abandoned", "completed"}:
             credits.release(session, blog.user_id, job_id, commit=False)
             blog.status = "failed"
@@ -205,7 +212,7 @@ async def generate_blog_task_streaming(
         logger.info(f"Worker {os.getpid()} - Streaming task started for Job ID: {job_id}")
 
         with next(get_session()) as session:
-            db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+            db_blog = _get_blog(session, job_id)
             if db_blog:
                 db_blog.status = "processing"
                 db_blog.thoughts_json = "[]"
@@ -296,6 +303,7 @@ app.include_router(health_router)
 @app.on_event("startup")
 async def on_startup():
     logger.info("Starting AuthoGraph in %s mode", settings.environment)
+    get_container()
 
     # SQLite is the local-development path. Postgres schema changes go through
     # Alembic, and multiple Gunicorn workers must not race on CREATE TABLE.
@@ -309,7 +317,7 @@ async def on_startup():
 
 @app.on_event("shutdown")
 async def on_shutdown():
-    await queue_service.close_pool()
+    await get_container().queue.close()
 
 
 api_router = APIRouter(prefix="/api/v1")
@@ -332,7 +340,7 @@ def _terminal_status(job_id: str) -> str | None:
         job = job_service.get_job(session, job_id)
         if job:
             return job.status if is_terminal(job.status) else None
-        blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+        blog = _get_blog(session, job_id)
         if not blog:
             return "failed"
         if blog.status == "completed":
@@ -385,7 +393,7 @@ def _authorize_stream(
     current_user: User | None,
     session: Session,
 ) -> None:
-    blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+    blog = _get_blog(session, job_id)
     if not blog:
         raise HTTPException(status_code=404, detail="Job not found.")
 
@@ -409,7 +417,11 @@ async def _event_generator(job_id: str, cursor: int, request: Request):
     last_ping = asyncio.get_running_loop().time()
     yield "retry: 2000\n\n"
     while True:
-        events = await event_store.list_after(job_id, cursor, limit=200)
+        events = await get_container().events.list_after(
+            job_id,
+            cursor,
+            limit=200,
+        )
         for event in events:
             cursor = event.seq
             yield _sse_event(event)
@@ -446,10 +458,10 @@ async def list_job_events(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+    blog = _get_blog(session, job_id)
     if not blog or (blog.user_id != current_user.id and not current_user.is_admin):
         raise HTTPException(status_code=404, detail="Job not found.")
-    events = await event_store.list_after(job_id, after, limit)
+    events = await get_container().events.list_after(job_id, after, limit)
     return [_event_out(event) for event in events]
 
 
@@ -497,7 +509,7 @@ async def cancel_job(
     session: Session = Depends(get_session)
 ):
     """Cancel a queued/running job and refund its credit exactly once."""
-    db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+    db_blog = _get_blog(session, job_id)
     if not db_blog or db_blog.user_id != current_user.id:
         raise HTTPException(status_code=404, detail="Job not found")
 
@@ -573,8 +585,11 @@ async def create_blog_job(
 
         if created or job.status == "queued":
             try:
-                await queue_service.enqueue_generation_job(job.job_id, job.attempts)
-            except queue_service.QueueUnavailable as exc:
+                await get_container().queue.enqueue_generation(
+                    job.job_id,
+                    job.attempts,
+                )
+            except QueueUnavailable as exc:
                 logger.error("Durable job %s could not be enqueued: %s", job.job_id, exc)
                 raise HTTPException(
                     status_code=503,
@@ -696,16 +711,12 @@ async def share_blog(
 ):
     if db_blog.status != "completed":
         raise HTTPException(status_code=400, detail="Only completed blogs can be shared.")
+    uow = UnitOfWork.from_session(session)
     db_blog.is_public = True
     db_blog.shared_at = datetime.utcnow()
-    session.add(db_blog)
-    asset_service.set_visibility_for_job(
-        session,
-        db_blog.job_id,
-        "public",
-        commit=False,
-    )
-    session.commit()
+    uow.blogs.add(db_blog)
+    uow.assets.set_visibility(db_blog.job_id, "public")
+    uow.commit()
     return {"is_public": True, "share_url": settings.share_url(db_blog.job_id)}
 
 
@@ -714,16 +725,12 @@ async def unshare_blog(
     db_blog: Blog = Depends(get_owned_blog),
     session: Session = Depends(get_session),
 ):
+    uow = UnitOfWork.from_session(session)
     db_blog.is_public = False
     db_blog.shared_at = None
-    session.add(db_blog)
-    asset_service.set_visibility_for_job(
-        session,
-        db_blog.job_id,
-        "private",
-        commit=False,
-    )
-    session.commit()
+    uow.blogs.add(db_blog)
+    uow.assets.set_visibility(db_blog.job_id, "private")
+    uow.commit()
     return {"is_public": False}
 
 
@@ -736,7 +743,7 @@ async def get_blog_asset(
     current_user: User | None = Depends(get_current_user_optional),
     session: Session = Depends(get_session),
 ):
-    db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+    db_blog = _get_blog(session, job_id)
     if not db_blog:
         raise HTTPException(status_code=404, detail="Asset not found.")
 
@@ -812,7 +819,7 @@ async def get_blog_asset(
 
 @api_router.get("/public/blogs/{job_id}")
 async def get_public_blog(job_id: str, session: Session = Depends(get_session)):
-    db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+    db_blog = _get_blog(session, job_id)
     if (
         not db_blog
         or db_blog.status != "completed"
@@ -831,8 +838,7 @@ async def get_public_blog(job_id: str, session: Session = Depends(get_session)):
 
 @api_router.get("/history", response_model=List[JobStatusResponse])
 async def get_history(current_user: User = Depends(get_current_user), session: Session = Depends(get_session)):
-    statement = select(Blog).where(Blog.user_id == current_user.id).order_by(Blog.created_at.desc())
-    blogs = session.exec(statement).all()
+    blogs = BlogRepository(session).list_for_user(current_user.id or 0)
     return [
         {
             "job_id": b.job_id,
@@ -851,7 +857,7 @@ async def get_history(current_user: User = Depends(get_current_user), session: S
 # Public render endpoint for Medium
 @api_router.get("/public/render/{job_id}", response_class=HTMLResponse)
 async def render_public_blog(job_id: str, session: Session = Depends(get_session)):
-    db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+    db_blog = _get_blog(session, job_id)
     if (
         not db_blog
         or db_blog.status != "completed"

@@ -1,5 +1,6 @@
 from langgraph.graph import END, START, StateGraph
 
+from ..container import Container
 from ..nodes.orchestrator import OrchestratorNode, fanout
 from ..nodes.reducer import ImageWorkerNode, ReducerNode
 from ..nodes.researcher import ResearcherNode
@@ -8,14 +9,14 @@ from ..nodes.worker import WorkerNode
 from ..schemas.models import State
 
 
-def create_workflow():
-    # Initialize nodes
-    router = RouterNode()
-    researcher = ResearcherNode()
-    orchestrator = OrchestratorNode()
-    worker = WorkerNode()
-    reducer = ReducerNode()
-    image_worker = ImageWorkerNode()
+def create_workflow(container: Container):
+    # Initialize nodes with ports from the composition root.
+    router = RouterNode(container.llm)
+    researcher = ResearcherNode(container.llm, container.search)
+    orchestrator = OrchestratorNode(container.llm)
+    worker = WorkerNode(container.llm)
+    reducer = ReducerNode(container.llm, container.ids)
+    image_worker = ImageWorkerNode(container.image_generator)
 
     # --- Reducer Subgraph (Optimized with Fanout) ---
     reducer_graph = StateGraph(State)

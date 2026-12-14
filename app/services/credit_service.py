@@ -11,18 +11,11 @@ from datetime import datetime
 from typing import Optional
 from uuid import uuid4
 
-from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, select
+from sqlmodel import Session
 
-from ..schemas.db_models import (
-    Blog,
-    CreditHold,
-    CreditLedger,
-    Job,
-    Transaction,
-    User,
-)
+from ..repositories.credits import CreditRepository
+from ..schemas.db_models import CreditHold, CreditLedger, User
 
 
 class CreditError(Exception):
@@ -44,10 +37,11 @@ class CreditGrant:
 
 
 class CreditService:
+    def _repo(self, session: Session) -> CreditRepository:
+        return CreditRepository(session)
+
     def _lock_user(self, session: Session, user_id: int) -> User:
-        user = session.exec(
-            select(User).where(User.id == user_id).with_for_update()
-        ).first()
+        user = self._repo(session).lock_user(user_id)
         if not user:
             raise CreditError("User not found.")
         return user
@@ -61,10 +55,7 @@ class CreditService:
     ) -> User:
         """Create the opening-balance entry for a user that has no ledger yet."""
         user = self._lock_user(session, user_id)
-        existing = session.exec(
-            select(CreditLedger.id).where(CreditLedger.user_id == user_id).limit(1)
-        ).first()
-        if existing:
+        if self._repo(session).has_ledger(user_id):
             return user
 
         session.add(
@@ -84,12 +75,7 @@ class CreditService:
 
     def balance(self, session: Session, user_id: int) -> int:
         self.ensure_account(session, user_id, commit=True)
-        total = session.exec(
-            select(func.sum(CreditLedger.delta)).where(
-                CreditLedger.user_id == user_id
-            )
-        ).one()
-        return int(total or 0)
+        return self._repo(session).sum_delta(user_id)
 
     def hold(
         self,
@@ -104,9 +90,7 @@ class CreditService:
             raise CreditError("Hold amount must be positive.")
 
         user = self.ensure_account(session, user_id, commit=False)
-        existing = session.exec(
-            select(CreditHold).where(CreditHold.job_id == job_id)
-        ).first()
+        existing = self._repo(session).get_hold(job_id)
         if existing:
             if existing.status == "released":
                 raise CreditConflict("This job's credit hold was already released.")
@@ -124,8 +108,8 @@ class CreditService:
             created_at=now,
             updated_at=now,
         )
-        session.add(hold)
-        session.add(
+        self._repo(session).add_hold(hold)
+        self._repo(session).add(
             CreditLedger(
                 user_id=user_id,
                 delta=-amount,
@@ -144,9 +128,7 @@ class CreditService:
                 session.refresh(hold)
             except IntegrityError as exc:
                 session.rollback()
-                existing = session.exec(
-                    select(CreditHold).where(CreditHold.job_id == job_id)
-                ).first()
+                existing = self._repo(session).get_hold(job_id)
                 if existing:
                     return existing
                 raise CreditConflict("Could not reserve a credit for this job.") from exc
@@ -161,9 +143,7 @@ class CreditService:
         commit: bool = True,
     ) -> CreditHold | None:
         self.ensure_account(session, user_id, commit=False)
-        hold = session.exec(
-            select(CreditHold).where(CreditHold.job_id == job_id)
-        ).first()
+        hold = self._repo(session).get_hold(job_id)
         if not hold or hold.status != "held":
             return hold
 
@@ -171,8 +151,8 @@ class CreditService:
         hold.status = "captured"
         hold.captured_at = now
         hold.updated_at = now
-        session.add(hold)
-        session.add(
+        self._repo(session).add_hold(hold)
+        self._repo(session).add(
             CreditLedger(
                 user_id=user_id,
                 delta=0,
@@ -196,9 +176,7 @@ class CreditService:
         commit: bool = True,
     ) -> CreditHold | None:
         user = self.ensure_account(session, user_id, commit=False)
-        hold = session.exec(
-            select(CreditHold).where(CreditHold.job_id == job_id)
-        ).first()
+        hold = self._repo(session).get_hold(job_id)
         if not hold or hold.status != "held":
             return hold
 
@@ -207,9 +185,9 @@ class CreditService:
         hold.released_at = now
         hold.updated_at = now
         user.credits_left += hold.amount
-        session.add(hold)
+        self._repo(session).add_hold(hold)
         session.add(user)
-        session.add(
+        self._repo(session).add(
             CreditLedger(
                 user_id=user_id,
                 delta=hold.amount,
@@ -240,11 +218,7 @@ class CreditService:
             raise CreditError("Grant amount must be positive.")
 
         user = self.ensure_account(session, user_id, commit=False)
-        existing = session.exec(
-            select(CreditLedger).where(
-                CreditLedger.idempotency_key == idempotency_key
-            )
-        ).first()
+        existing = self._repo(session).get_by_idempotency(idempotency_key)
         if existing:
             if existing.user_id != user_id:
                 raise CreditConflict("This grant belongs to another user.")
@@ -268,11 +242,9 @@ class CreditService:
                 session.refresh(entry)
             except IntegrityError as exc:
                 session.rollback()
-                existing = session.exec(
-                    select(CreditLedger).where(
-                        CreditLedger.idempotency_key == idempotency_key
-                    )
-                ).first()
+                existing = self._repo(session).get_by_idempotency(
+                    idempotency_key
+                )
                 if existing:
                     return CreditGrant(entry=existing, already_processed=True)
                 raise CreditConflict("This credit grant was already processed.") from exc
@@ -294,11 +266,7 @@ class CreditService:
             raise CreditError("Refund amount must be positive.")
 
         user = self.ensure_account(session, user_id, commit=False)
-        existing = session.exec(
-            select(CreditLedger).where(
-                CreditLedger.idempotency_key == idempotency_key
-            )
-        ).first()
+        existing = self._repo(session).get_by_idempotency(idempotency_key)
         if existing:
             if existing.user_id != user_id:
                 raise CreditConflict("This refund belongs to another user.")
@@ -370,11 +338,7 @@ class CreditService:
             raise CreditError("Expiry amount must be positive.")
 
         user = self.ensure_account(session, user_id, commit=False)
-        existing = session.exec(
-            select(CreditLedger).where(
-                CreditLedger.idempotency_key == idempotency_key
-            )
-        ).first()
+        existing = self._repo(session).get_by_idempotency(idempotency_key)
         if existing:
             if existing.user_id != user_id:
                 raise CreditConflict("This expiry belongs to another user.")
@@ -405,14 +369,9 @@ def reconcile_credits(session: Session) -> list[dict]:
     """Compare cached balances, ledger grants, transactions, jobs, and holds."""
     mismatches: list[dict] = []
 
-    users = session.exec(select(User)).all()
-    for user in users:
-        total = session.exec(
-            select(func.sum(CreditLedger.delta)).where(
-                CreditLedger.user_id == user.id
-            )
-        ).one()
-        ledger_balance = int(total or 0)
+    repo = CreditRepository(session)
+    for user in repo.list_users():
+        ledger_balance = repo.sum_delta(user.id or 0)
         if ledger_balance != user.credits_left:
             mismatches.append(
                 {
@@ -423,24 +382,18 @@ def reconcile_credits(session: Session) -> list[dict]:
                 }
             )
 
-    transactions = session.exec(select(Transaction)).all()
-    for transaction in transactions:
-        opening = session.exec(
-            select(CreditLedger).where(
-                CreditLedger.user_id == transaction.user_id,
-                CreditLedger.idempotency_key == f"opening:{transaction.user_id}",
-            )
-        ).first()
+    for transaction in repo.list_transactions():
+        opening = repo.get_user_entry(
+            transaction.user_id,
+            f"opening:{transaction.user_id}",
+        )
         if opening and transaction.created_at < opening.created_at:
             # Historical transaction already represented in opening balance.
             continue
 
-        grant = session.exec(
-            select(CreditLedger).where(
-                CreditLedger.idempotency_key
-                == f"payment:{transaction.razorpay_payment_id}"
-            )
-        ).first()
+        grant = repo.get_by_idempotency(
+            f"payment:{transaction.razorpay_payment_id}"
+        )
         if not grant:
             mismatches.append(
                 {
@@ -458,7 +411,6 @@ def reconcile_credits(session: Session) -> list[dict]:
                 }
             )
 
-    jobs = session.exec(select(Job)).all()
     job_ids = set()
     expected_hold_status = {
         "queued": "held",
@@ -469,11 +421,9 @@ def reconcile_credits(session: Session) -> list[dict]:
         "cancelled": "released",
         "dead_letter": "released",
     }
-    for job in jobs:
+    for job in repo.list_jobs():
         job_ids.add(job.job_id)
-        hold = session.exec(
-            select(CreditHold).where(CreditHold.job_id == job.job_id)
-        ).first()
+        hold = repo.get_hold(job.job_id)
         expected = expected_hold_status.get(job.status)
         if expected and (not hold or hold.status != expected):
             mismatches.append(
@@ -486,13 +436,10 @@ def reconcile_credits(session: Session) -> list[dict]:
                 }
             )
 
-    blogs = session.exec(select(Blog)).all()
-    for blog in blogs:
+    for blog in repo.list_blogs():
         if blog.job_id in job_ids:
             continue
-        hold = session.exec(
-            select(CreditHold).where(CreditHold.job_id == blog.job_id)
-        ).first()
+        hold = repo.get_hold(blog.job_id)
         if not hold:
             # Content-only legacy rows may predate credit holds. Jobs created
             # through the service are checked above and must have a hold.

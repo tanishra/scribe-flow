@@ -13,8 +13,6 @@ from pathlib import Path
 from typing import Optional
 from uuid import uuid4
 
-from ..adapters.storage_local import LocalStorageAdapter
-from ..adapters.storage_s3 import S3StorageAdapter
 from ..ports.storage import StoredObject
 from ..services import asset_service
 from ..services.logging_service import logger
@@ -38,7 +36,6 @@ _CONTENT_TYPES = {
 }
 
 _adapter_override = None
-_s3_adapter: Optional[S3StorageAdapter] = None
 
 
 def ensure_dirs() -> None:
@@ -49,17 +46,9 @@ def ensure_dirs() -> None:
 def get_adapter():
     if _adapter_override is not None:
         return _adapter_override
-    if settings.use_object_storage:
-        global _s3_adapter
-        if _s3_adapter is None:
-            _s3_adapter = S3StorageAdapter(settings)
-        return _s3_adapter
-    return LocalStorageAdapter(
-        outputs_root=OUTPUTS_ROOT,
-        blog_root=BLOG_ROOT,
-        image_root=IMAGE_ROOT,
-        profile_root=PROFILE_ROOT,
-    )
+    from ..container import get_container
+
+    return get_container().storage
 
 
 def set_adapter(adapter) -> None:
@@ -69,9 +58,8 @@ def set_adapter(adapter) -> None:
 
 
 def reset_adapter() -> None:
-    global _adapter_override, _s3_adapter
+    global _adapter_override
     _adapter_override = None
-    _s3_adapter = None
 
 
 def _safe_component(value: str, name: str) -> str:

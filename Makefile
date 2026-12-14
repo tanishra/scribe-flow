@@ -11,6 +11,9 @@ install-dev:
 lint:
 	ruff check app tests scripts
 
+architecture:
+	lint-imports
+
 format:
 	ruff format app tests scripts
 

@@ -9,8 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 from sqlmodel import Session
 
+from .container import get_container
 from .database import get_session
-from .services import queue_service
 from .settings import get_settings
 
 router = APIRouter(tags=["Health"])
@@ -30,6 +30,6 @@ async def readyz(session: Session = Depends(get_session)) -> dict[str, str]:
         raise HTTPException(status_code=503, detail="database not ready") from exc
 
     if settings.use_durable_jobs:
-        if not settings.redis_url or not await queue_service.queue_ready():
+        if not settings.redis_url or not await get_container().queue.ready():
             raise HTTPException(status_code=503, detail="job queue not ready")
     return {"status": "ready"}

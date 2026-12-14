@@ -1,5 +1,6 @@
 import asyncio
 
+from .container import Container, get_container
 from .graph.workflow import create_workflow
 from .services.logging_service import logger
 
@@ -27,6 +28,8 @@ async def run_workflow(
     tone: str = "Professional",
     user_id: int = 0,
     job_id: str = "local",
+    *,
+    container: Container | None = None,
 ) -> dict:
     """Run the LangGraph workflow and return its final state.
 
@@ -37,7 +40,8 @@ async def run_workflow(
     logger.info("       BLOG WRITER - STARTING WORKFLOW        ")
     logger.info("==================================================")
 
-    app = create_workflow()
+    resolved = container or get_container()
+    app = create_workflow(resolved)
     final_state = await app.ainvoke(
         _initial_state(topic, tone, user_id, job_id)
     )

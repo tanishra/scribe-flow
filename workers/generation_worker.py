@@ -11,7 +11,7 @@ from datetime import datetime
 from arq import Retry, cron
 from arq.connections import RedisSettings
 
-from app.adapters.events_postgres import event_store
+from app.container import get_container
 from app.database import create_db_and_tables, get_session
 from app.domain.jobs import JobStatus
 from app.services import generation_service, job_service
@@ -35,7 +35,7 @@ def _cancelled(job_id: str) -> bool:
 
 async def _publish(job_id: str, event_type: str, payload: dict) -> None:
     try:
-        await event_store.publish(job_id, event_type, payload)
+        await get_container().events.publish(job_id, event_type, payload)
     except Exception as exc:
         logger.error(
             "Could not publish %s event for job %s: %s",

@@ -11,5 +11,6 @@ freezegun>=1.4,<2
 # Quality
 ruff==0.14.14
 mypy==1.19.1
+import-linter==2.17
 pre-commit>=3.7,<5
 pip-audit>=2.7,<3

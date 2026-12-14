@@ -5,11 +5,13 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from ..database import get_session
 from ..dependencies import get_current_user
 from ..rate_limit import limiter
+from ..repositories.otp import OtpRepository
+from ..repositories.users import UserRepository
 from ..schemas.auth_models import (
     GoogleLogin,
     IntegrationStatus,
@@ -108,9 +110,7 @@ async def send_otp(
 ):
     now = datetime.utcnow()
     identifier = payload.identifier.strip().lower()
-    existing_otp = session.exec(
-        select(OTP).where(OTP.identifier == identifier)
-    ).first()
+    existing_otp = OtpRepository(session).get(identifier)
 
     if existing_otp:
         window_start = existing_otp.window_started_at or now
@@ -159,9 +159,7 @@ def verify_otp(
     session: Session = Depends(get_session),
 ):
     identifier = payload.identifier.strip().lower()
-    otp_entry = session.exec(
-        select(OTP).where(OTP.identifier == identifier)
-    ).first()
+    otp_entry = OtpRepository(session).get(identifier)
     if not otp_entry:
         raise HTTPException(status_code=400, detail="Invalid or expired OTP.")
 
@@ -186,7 +184,7 @@ def verify_otp(
     session.commit()
 
     # Email only authentication
-    user = session.exec(select(User).where(User.email == identifier)).first()
+    user = UserRepository(session).get_by_email(identifier)
     if not user:
         user = User(email=identifier, credits_left=3)
         session.add(user)
@@ -196,7 +194,7 @@ def verify_otp(
         except IntegrityError as exc:
             # Another request created the same user between our select and insert.
             session.rollback()
-            user = session.exec(select(User).where(User.email == identifier)).first()
+            user = UserRepository(session).get_by_email(identifier)
             if not user:
                 raise HTTPException(
                     status_code=409, detail="Account could not be created."
@@ -226,7 +224,7 @@ async def google_login(
     if not email or not google_id:
         raise HTTPException(status_code=401, detail="Google token is missing required claims.")
 
-    user = session.exec(select(User).where(User.email == email)).first()
+    user = UserRepository(session).get_by_email(email)
     if not user:
         user = User(
             email=email,
@@ -240,7 +238,7 @@ async def google_login(
             session.refresh(user)
         except IntegrityError as exc:
             session.rollback()
-            user = session.exec(select(User).where(User.email == email)).first()
+            user = UserRepository(session).get_by_email(email)
             if not user:
                 raise HTTPException(
                     status_code=409, detail="Account could not be created."
@@ -285,7 +283,7 @@ def refresh_session(
         session_service.clear_auth_cookies(response)
         raise HTTPException(status_code=401, detail="Session expired. Please sign in again.")
 
-    user = session.get(User, auth_session.user_id)
+    user = UserRepository(session).get(auth_session.user_id)
     if not user or not user.is_active:
         session_service.revoke_session(session, auth_session)
         audit_service.record(
@@ -449,10 +447,10 @@ async def update_profile(
     new_li_token = credential_updates.get("linkedin_access_token")
     if new_li_token and not credential_updates.get("linkedin_urn"):
         try:
-            from ..services.linkedin_service import LinkedInService
+            from ..container import get_container
 
-            credential_updates["linkedin_urn"] = await LinkedInService.get_user_urn(
-                new_li_token
+            credential_updates["linkedin_urn"] = (
+                await get_container().linkedin.get_user_urn(new_li_token)
             )
         except Exception as exc:
             logger.error("Failed to auto-fetch LinkedIn URN: %s", exc)

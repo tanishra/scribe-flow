@@ -1,8 +1,10 @@
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from .database import get_session
+from .repositories.blogs import BlogRepository
+from .repositories.users import UserRepository
 from .schemas.db_models import Blog, User
 from .services import session_service
 from .services.auth_service import decode_access_token
@@ -36,7 +38,7 @@ def _user_from_token(token: str, session: Session) -> User | None:
     if user_id is None:
         return None
     try:
-        user = session.get(User, int(user_id))
+        user = UserRepository(session).get(int(user_id))
     except (TypeError, ValueError):
         return None
     if user is None:
@@ -94,7 +96,7 @@ async def get_owned_blog(
     A missing blog and someone else's blog both return 404 so job IDs cannot be
     enumerated.
     """
-    blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+    blog = BlogRepository(session).get(job_id)
     if not blog or (blog.user_id != current_user.id and not current_user.is_admin):
         raise HTTPException(status_code=404, detail="Blog not found.")
     return blog

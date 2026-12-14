@@ -12,8 +12,9 @@ from typing import Optional
 from google.auth.transport import requests
 from google.oauth2 import id_token
 from jose import JWTError, jwt
-from sqlmodel import Session, select
+from sqlmodel import Session
 
+from ..repositories.users import UserRepository
 from ..schemas.auth_models import AdminUserOut, UserOut
 from ..schemas.db_models import User
 from ..services import credential_service
@@ -205,7 +206,7 @@ async def verify_google_token(token: str) -> Optional[dict]:
     return id_info
 
 def get_user_by_email(session: Session, email: str) -> Optional[User]:
-    return session.exec(select(User).where(User.email == email)).first()
+    return UserRepository(session).get_by_email(email)
 
 def create_user(session: Session, email: str = None, google_id: str = None, name: str = None) -> User:
     user = User(email=email, google_id=google_id, full_name=name, credits_left=3, is_premium=False)

@@ -7,8 +7,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Optional
 
-from sqlmodel import Session, select
+from sqlmodel import Session
 
+from ..repositories.credentials import CredentialRepository
 from ..schemas.auth_models import IntegrationStatus
 from ..schemas.db_models import IntegrationCredential
 from . import audit_service, encryption_service
@@ -54,12 +55,7 @@ def _find(
     user_id: int,
     provider: str,
 ) -> IntegrationCredential | None:
-    return db.exec(
-        select(IntegrationCredential).where(
-            IntegrationCredential.user_id == user_id,
-            IntegrationCredential.provider == provider,
-        )
-    ).first()
+    return CredentialRepository(db).get(user_id, provider)
 
 
 def set_credential(
@@ -91,17 +87,18 @@ def set_credential(
             continue
         merged_config[str(key)] = str(value)
 
+    from ..container import get_container
+
+    store = get_container().secret_store
     try:
-        ciphertext, version = encryption_service.encrypt_secret(secret)
+        ciphertext, version = store.encrypt(secret)
         encrypted_refresh = (
-            encryption_service.encrypt_secret(refresh_token)[0]
-            if refresh_token
-            else None
+            store.encrypt(refresh_token)[0] if refresh_token else None
         )
     except encryption_service.CredentialEncryptionError as exc:
         raise CredentialError("Credential vault is not configured.") from exc
 
-    masked_hint = encryption_service.mask_secret(secret)
+    masked_hint = store.mask(secret)
     if existing:
         existing.encrypted_secret = ciphertext
         existing.masked_hint = masked_hint
@@ -214,7 +211,9 @@ def resolve(
         raise CredentialError(f"{provider} credentials have expired. Reconnect the integration.")
 
     try:
-        secret = encryption_service.decrypt_secret(
+        from ..container import get_container
+
+        secret = get_container().secret_store.decrypt(
             credential.encrypted_secret,
             credential.key_version,
         )
@@ -260,11 +259,7 @@ def status_map(db: Session, user_id: int) -> dict[str, IntegrationStatus]:
     """Return safe connection status for every supported provider."""
     credentials = {
         credential.provider: credential
-        for credential in db.exec(
-            select(IntegrationCredential).where(
-                IntegrationCredential.user_id == user_id
-            )
-        ).all()
+        for credential in CredentialRepository(db).list_for_user(user_id)
     }
 
     result: dict[str, IntegrationStatus] = {}

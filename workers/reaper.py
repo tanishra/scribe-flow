@@ -5,14 +5,15 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timedelta
 
-from app.adapters.events_postgres import event_store
+from app.container import get_container
 from app.database import get_session
+from app.ports.queue import QueueUnavailable
+from app.repositories.blogs import BlogRepository
 from app.services import (
     asset_service,
     audit_service,
     job_service,
     payment_service,
-    queue_service,
 )
 from app.services.credit_service import reconcile_credits
 from app.services.logging_service import logger
@@ -28,7 +29,7 @@ async def reap_once() -> list[job_service.ReapAction]:
     for action in actions:
         if action.terminal_event_type:
             try:
-                await event_store.publish(
+                await get_container().events.publish(
                     action.job_id,
                     action.terminal_event_type,
                     action.terminal_payload or {},
@@ -43,11 +44,11 @@ async def reap_once() -> list[job_service.ReapAction]:
             continue
 
         try:
-            await queue_service.enqueue_recovery_job(
+            await get_container().queue.enqueue_recovery(
                 action.job_id,
                 defer_seconds=action.delay_seconds or None,
             )
-        except queue_service.QueueUnavailable as exc:
+        except QueueUnavailable as exc:
             logger.error(
                 "Reaper could not re-enqueue job %s (%s): %s",
                 action.job_id,
@@ -68,7 +69,7 @@ async def reap_jobs(_ctx) -> int:
 async def prune_job_events(_ctx) -> int:
     """Delete events older than the configured retention window."""
     cutoff = datetime.utcnow() - timedelta(days=settings.job_event_retention_days)
-    deleted = await asyncio.to_thread(event_store.prune_sync, cutoff)
+    deleted = await get_container().events.prune(cutoff)
     return deleted
 
 
@@ -82,18 +83,9 @@ async def audit_assets_job(_ctx) -> int:
     cutoff = datetime.utcnow() - timedelta(days=settings.asset_retention_days)
 
     def _audit() -> tuple[int, int]:
-        from sqlmodel import select
-
-        from app.schemas.db_models import Blog
-
         with next(get_session()) as session:
             orphans = asset_service.orphaned_assets(session)
-            old_drafts = session.exec(
-                select(Blog).where(
-                    Blog.updated_at < cutoff,
-                    Blog.status.in_(["failed", "abandoned"]),
-                )
-            ).all()
+            old_drafts = BlogRepository(session).list_old_drafts(cutoff)
             return len(orphans), len(old_drafts)
 
     orphan_count, old_draft_count = await asyncio.to_thread(_audit)

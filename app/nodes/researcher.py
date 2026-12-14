@@ -3,16 +3,17 @@ import asyncio
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from ..ports.events import emit_event
+from ..ports.llm import LLM
+from ..ports.search import Search
 from ..prompts.templates import RESEARCH_SYSTEM
 from ..schemas.models import EvidencePack, State
-from ..services.llm_service import get_llm
 from ..services.logging_service import logger
-from ..services.search_service import tavily_search
 
 
 class ResearcherNode:
-    def __init__(self):
-        self.llm = get_llm()
+    def __init__(self, llm: LLM, search: Search):
+        self.llm = llm
+        self.search = search
 
     async def __call__(self, state: State) -> dict:
         queries = (state.get("queries", []) or [])
@@ -27,7 +28,7 @@ class ResearcherNode:
         )
         
         # Parallel execution of searches
-        tasks = [tavily_search(q, max_results=6) for q in queries]
+        tasks = [self.search.search(q, max_results=6) for q in queries]
         results = await asyncio.gather(*tasks)
         
         raw_results = []

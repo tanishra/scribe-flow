@@ -1,8 +1,12 @@
 import pytest
 
-from app.nodes import reducer
 from app.nodes.reducer import ImageWorkerNode
 from app.services import storage_service
+
+
+class FakeImageGenerator:
+    async def generate(self, prompt: str) -> bytes:
+        return b"png-bytes"
 
 
 def _spec(filename: str = "image.png") -> dict:
@@ -21,12 +25,7 @@ def _spec(filename: str = "image.png") -> dict:
 async def test_image_worker_writes_under_job_scope(monkeypatch, tmp_path):
     monkeypatch.setattr(storage_service, "IMAGE_ROOT", tmp_path / "images")
 
-    async def fake_generate(prompt: str) -> bytes:
-        return b"png-bytes"
-
-    monkeypatch.setattr(reducer, "generate_image_bytes", fake_generate)
-
-    result = await ImageWorkerNode()(
+    result = await ImageWorkerNode(FakeImageGenerator())(
         {"spec": _spec(), "user_id": 7, "job_id": "job-x", "task_id": 1}
     )
 
@@ -41,7 +40,7 @@ async def test_image_worker_rejects_traversal_filename(monkeypatch, tmp_path):
     monkeypatch.setattr(storage_service, "IMAGE_ROOT", tmp_path / "images")
 
     with pytest.raises(ValueError):
-        await ImageWorkerNode()(
+        await ImageWorkerNode(FakeImageGenerator())(
             {
                 "spec": _spec("../../app/main.py"),
                 "user_id": 7,
