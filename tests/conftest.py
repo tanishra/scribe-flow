@@ -14,6 +14,11 @@ os.environ["PUBLIC_APP_URL"] = "http://testserver"
 os.environ["PUBLIC_API_URL"] = "http://testserver"
 os.environ["GOOGLE_CLIENT_ID"] = "test-google-client-id"
 
+# Optional real-Redis tests. CI sets TEST_REDIS_URL and starts a Redis service;
+# local runs without Redis skip those tests.
+if os.environ.get("TEST_REDIS_URL"):
+    os.environ["REDIS_URL"] = os.environ["TEST_REDIS_URL"]
+
 import pytest
 from fastapi.testclient import TestClient
 

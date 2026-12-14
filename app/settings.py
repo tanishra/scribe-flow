@@ -85,6 +85,19 @@ class Settings(BaseSettings):
     # Request limits
     max_request_bytes: int = 10 * 1024 * 1024
 
+    # Durable jobs and workers
+    use_durable_jobs: bool = False
+    job_queue_name: str = "authograph-jobs"
+    job_max_attempts: int = 3
+    job_timeout_seconds: int = 20 * 60
+    job_heartbeat_seconds: int = 15
+    job_stale_seconds: int = 2 * 60
+    job_retry_base_seconds: int = 10
+    job_retry_max_seconds: int = 5 * 60
+    job_shutdown_grace_seconds: int = 60
+    job_recovery_seconds: int = 30
+    worker_max_jobs: int = 2
+
     # Payments
     razorpay_key_id: str | None = None
     razorpay_key_secret: str | None = None
@@ -149,6 +162,21 @@ class Settings(BaseSettings):
             value = getattr(self, name)
             if not value or ":" in value:
                 raise ValueError(f"{name.upper()} must be a short label without ':'")
+
+        positive_job_settings = (
+            "job_max_attempts",
+            "job_timeout_seconds",
+            "job_heartbeat_seconds",
+            "job_stale_seconds",
+            "job_retry_base_seconds",
+            "job_retry_max_seconds",
+            "job_shutdown_grace_seconds",
+            "job_recovery_seconds",
+            "worker_max_jobs",
+        )
+        for name in positive_job_settings:
+            if getattr(self, name) <= 0:
+                raise ValueError(f"{name.upper()} must be greater than zero")
         return self
 
     @property

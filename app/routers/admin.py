@@ -8,7 +8,7 @@ from ..database import get_session
 from ..dependencies import get_current_user
 from ..schemas.auth_models import AdminUserOut
 from ..schemas.db_models import AuditLog, Blog, Feedback, Transaction, User
-from ..services import audit_service, session_service, storage_service
+from ..services import audit_service, job_service, session_service, storage_service
 from ..services.auth_service import build_admin_user_out
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -218,6 +218,23 @@ async def update_blog_status(
     )
     session.commit()
     return {"status": "success", "message": f"Blog status updated to {status}"}
+
+
+@router.get("/jobs")
+async def list_jobs(
+    status: str | None = Query(default=None),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    session: Session = Depends(get_session),
+    _: User = Depends(check_admin),
+):
+    """Admin view of durable job status, attempts, and errors."""
+    return job_service.list_jobs(
+        session,
+        status=status,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.get("/audit", response_model=List[AuditLog])

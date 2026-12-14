@@ -74,6 +74,11 @@ def test_production_rejects_wildcard_origins() -> None:
         Settings(**_production_kwargs(allowed_origins="*"))
 
 
+def test_job_settings_must_be_positive() -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, environment="test", job_max_attempts=0)
+
+
 def test_cookie_security_defaults_by_environment() -> None:
     test_settings = Settings(_env_file=None, environment="test")
     production_settings = Settings(**_production_kwargs())

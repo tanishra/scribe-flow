@@ -76,6 +76,7 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"preview" | "plan" | "evidence" | "images" | "seo" | "publish" | "linkedin">("preview");
   const [isBundling, setIsBundling] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
   
   // Streaming & Thinking State
   const [thoughts, setThoughts] = useState<string[]>([]);
@@ -143,15 +144,23 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
   };
 
   const startGeneration = async () => {
-    if (!topic.trim()) return;
+    if (!topic.trim() || isStarting) return;
     if (onRequireAuth && !onRequireAuth()) return;
+    setIsStarting(true);
     setError(null);
     setStatus(null);
     setThoughts([]);
     setStreamingContent("");
     
     try {
-      const res = await axios.post(`${apiUrl}/api/v1/generate`, { topic, tone });
+      const idempotencyKey = typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const res = await axios.post(
+        `${apiUrl}/api/v1/generate`,
+        { topic, tone },
+        { headers: { 'Idempotency-Key': idempotencyKey } },
+      );
       const newJobId = res.data.job_id;
       setJobId(newJobId);
       refreshUser();
@@ -161,6 +170,8 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
       
     } catch (err: any) {
       setError(err.response?.data?.detail || "Failed to start generation.");
+    } finally {
+      setIsStarting(false);
     }
   };
 
@@ -491,9 +502,10 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
                     </div>
                     <div className="flex items-center gap-2 p-3 bg-blue-500/5 border border-blue-500/10 rounded-xl text-blue-400 text-xs font-black uppercase tracking-widest"><Globe className="w-4 h-4" /> Deep Research Active</div>
                 </div>
-                <button onClick={startGeneration} disabled={!topic.trim()} className="w-full group relative overflow-hidden rounded-2xl bg-blue-600 p-4 font-black uppercase tracking-widest text-white hover:bg-blue-500 active:scale-[0.98] disabled:opacity-50 transition-all shadow-xl shadow-blue-900/20">
+                <button onClick={startGeneration} disabled={!topic.trim() || isStarting} className="w-full group relative overflow-hidden rounded-2xl bg-blue-600 p-4 font-black uppercase tracking-widest text-white hover:bg-blue-500 active:scale-[0.98] disabled:opacity-50 transition-all shadow-xl shadow-blue-900/20">
                     <div className="relative z-10 flex items-center justify-center gap-2">
-                        Generate Article <Sparkles className="w-4 h-4 group-hover:rotate-12 transition-transform" />
+                        {isStarting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 group-hover:rotate-12 transition-transform" />}
+                        {isStarting ? 'Starting...' : 'Generate Article'}
                     </div>
                 </button>
                 {error && <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="text-red-400 text-xs bg-red-900/10 p-3 rounded-xl border border-red-900/20 flex items-center gap-2"><AlertCircle className="w-4 h-4" /> {error}</motion.div>}

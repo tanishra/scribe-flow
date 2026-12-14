@@ -34,8 +34,9 @@ The remediation is staged:
 
 1. **Week 1/5:** replace `python-jose` with `PyJWT` during auth hardening, if the feature set allows it. This removes the `ecdsa` dependency.
 2. **Week 4:** clean and pin the direct dependencies, add the Docker/frontend CI jobs, and apply the safe frontend updates (`npm audit fix` reduced 21 advisories to 8). The Python audit stays informational because the remaining fixes are major upgrades.
-3. **Week 12:** upgrade LangGraph/LangChain as one deliberate change with the event-mapping and graph integration tests, then make `pip-audit` blocking.
-4. **Week 16:** re-run the audit, upgrade FastAPI/Starlette if compatible, and block the release on remaining high/critical advisories.
+3. **Week 6:** add Arq for durable jobs. Arq requires `redis<6`, so the Python client is pinned to 5.3.1 while the Redis server remains 7.x.
+4. **Week 12:** upgrade LangGraph/LangChain as one deliberate change with the event-mapping and graph integration tests, then make `pip-audit` blocking.
+5. **Week 16:** re-run the audit, upgrade FastAPI/Starlette if compatible, and block the release on remaining high/critical advisories.
 
 ## Rules
 

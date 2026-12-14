@@ -31,11 +31,22 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     env:
       ENVIRONMENT: test
       SECRET_KEY: ci-test-secret-key-that-is-long-enough
       ENCRYPTION_KEY: CHjIdjIftqEzQyay3N79-0UdP3eOLgQQCFmR4g-eatI=
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/authograph_test
+      TEST_REDIS_URL: redis://localhost:6379/15
       ALLOWED_ORIGINS: http://testserver
       PUBLIC_APP_URL: http://testserver
       PUBLIC_API_URL: http://testserver
@@ -100,5 +111,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Validate compose file
+        run: docker compose config > /dev/null
       - name: Build runtime image
         run: docker build -t authograph:ci .
