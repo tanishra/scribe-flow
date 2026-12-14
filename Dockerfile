@@ -3,7 +3,8 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    FORWARDED_ALLOW_IPS=127.0.0.1
+    FORWARDED_ALLOW_IPS=127.0.0.1 \
+    PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus
 
 WORKDIR /app
 
@@ -14,8 +15,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 RUN useradd --create-home appuser \
-    && mkdir -p outputs \
-    && chown -R appuser:appuser /app
+    && mkdir -p outputs /tmp/prometheus \
+    && chown -R appuser:appuser /app /tmp/prometheus
 
 USER appuser
 
@@ -26,4 +27,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 
 # Default command is the API. The worker uses the same image with:
 #   arq workers.generation_worker.WorkerSettings
-CMD ["gunicorn", "app.api:app", "--workers", "4", "--worker-class", "uvicorn.workers.UvicornWorker", "--bind", "0.0.0.0:8000", "--access-logfile", "-"]
+CMD ["gunicorn", "app.api:app", "--config", "gunicorn.conf.py"]

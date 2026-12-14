@@ -45,3 +45,6 @@ Source: [`Review.md`](../Review.md) §8. Update the status and add a PR link as 
 | S37 | P1 | Unsafe, PII, or plagiarized content could publish | 14 | Fixed (Week 14) | Moderation/PII gate, originality overlap, citation gate |
 | S38 | P1 | Publishing could duplicate or lose attempts with no audit/retry | 15 | Fixed (Week 15) | `publications` outbox, idempotency keys, retries, dead-letter, status/retry API |
 | S39 | P1 | LinkedIn OAuth/refresh and token lifecycle missing | 15 | Fixed (Week 15) | OAuth state/callback, encrypted refresh token, refresh job |
+| S40 | P1 | No structured logs, traces, metrics, or SLO alerts | 16 | Fixed (Week 16) | JSON logs/redaction, OTLP traces, Sentry, Prometheus SLOs/alerts, Grafana dashboard |
+| S41 | P1 | No SAST, secret scan, or blocking dependency audit | 16 | Fixed (Week 16) | Bandit, gitleaks, pip-audit/npm audit, CI gates; python-jose replaced with PyJWT |
+| S42 | P1 | Backups and disaster recovery were unproven | 16 | Fixed (Week 16) | RDS PITR/S3 versioning Terraform, RTO/RPO, logical and object restore drills |

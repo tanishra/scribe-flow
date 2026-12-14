@@ -9,9 +9,10 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from typing import Optional
 
+import jwt
 from google.auth.transport import requests
 from google.oauth2 import id_token
-from jose import JWTError, jwt
+from jwt import PyJWTError
 from sqlmodel import Session
 
 from ..repositories.users import UserRepository
@@ -89,7 +90,7 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
 def decode_access_token(token: str):
     try:
         return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-    except JWTError:
+    except PyJWTError:
         return None
 
 
@@ -111,7 +112,7 @@ def create_stream_token(job_id: str, user_id: int) -> str:
 def decode_stream_token(token: str) -> Optional[dict]:
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-    except JWTError:
+    except PyJWTError:
         return None
     if payload.get("scope") != "stream":
         return None

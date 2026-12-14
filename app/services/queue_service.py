@@ -9,6 +9,7 @@ from uuid import uuid4
 from arq import create_pool
 from arq.connections import ArqRedis, RedisSettings
 
+from ..observability.tracing import trace_headers
 from ..settings import get_settings
 from .logging_service import logger
 
@@ -67,6 +68,7 @@ async def enqueue_generation_job(
         job = await pool.enqueue_job(
             "generate_blog_job",
             job_id,
+            trace_headers(),
             _job_id=f"{job_id}:{attempt}",
             _defer_by=defer_seconds,
         )
@@ -94,6 +96,7 @@ async def enqueue_recovery_job(
         job = await pool.enqueue_job(
             "generate_blog_job",
             job_id,
+            trace_headers(),
             _job_id=f"{job_id}:r{uuid4().hex}",
             _defer_by=defer_seconds,
         )
@@ -118,6 +121,7 @@ async def enqueue_publication_job(
         job = await pool.enqueue_job(
             "publish_publication_job",
             publication_id,
+            trace_headers(),
             _job_id=f"publish:{publication_id}:{suffix or uuid4().hex}",
             _defer_by=defer_seconds,
         )
@@ -132,6 +136,24 @@ async def enqueue_publication_job(
         await close_pool()
         raise QueueUnavailable("The job queue is unavailable.") from exc
     return job is not None
+
+
+async def queue_stats() -> tuple[int, float]:
+    """Return (depth, oldest age seconds) for the Arq queue."""
+    import time
+
+    pool = await get_pool()
+    depth = int(await pool.zcard(settings.job_queue_name))
+    rows = await pool.zrange(
+        settings.job_queue_name,
+        0,
+        0,
+        withscores=True,
+    )
+    if not rows:
+        return depth, 0.0
+    oldest_ms = float(rows[0][1])
+    return depth, max(0.0, time.time() - oldest_ms / 1000)
 
 
 async def queue_ready() -> bool:

@@ -24,6 +24,11 @@ This document describes the current system and the target shape we are moving to
 - Publishing uses a durable `publications` outbox with idempotency keys,
   retries, dead-letter state, and a dedicated worker path.
 - LinkedIn OAuth and refresh tokens live in the encrypted credential vault.
+- Structured JSON logs carry request/job/user context and redact secrets/PII.
+- OpenTelemetry traces span API, queue, worker, database, storage, and provider
+  calls; Sentry is optional and scrubbed.
+- Prometheus metrics expose SLOs for API latency, jobs, queue age, providers,
+  publishing, payments, storage, cost, and SSE.
 - Progress streams from the Postgres event log through resumable SSE.
 - External services: OpenAI, Gemini, Tavily, Razorpay, Gmail SMTP, Dev.to, Hashnode, Medium, LinkedIn.
 
@@ -116,6 +121,13 @@ app/
   domain/publishing.py # content versions, idempotency, retry backoff
   domain/publishing_renderers.py # per-platform payload renderers
   services/moderation_service.py # moderation/PII/originality gate helpers
+  observability/
+    logging context and JSON/redaction in services/logging_service.py
+    tracing.py   # OTLP exporter, instrumentation, queue propagation
+    sentry.py    # optional error reporting and PII scrubbing
+    metrics.py   # Prometheus counters/histograms/gauges
+    router.py    # /metrics
+    jobs.py      # worker trace/log/metrics wrapper
   adapters/url_checker.py # HTTP liveness checker
   adapters/openai_moderation.py # provider moderation adapter
   evals/ # golden set, offline fakes, baseline, CLI
@@ -182,6 +194,22 @@ in tests are preserved through thin compatibility shims where useful.
 - `GET /publish/status/{job_id}` and
   `POST /publish/publications/{id}/retry` expose status and recovery.
 
+### Observability
+
+- `app/services/logging_service.py` owns contextvars, the JSON formatter, and
+  the shared redactor.
+- `app/observability/tracing.py` configures OTLP/HTTP when
+  `OTEL_EXPORTER_OTLP_ENDPOINT` is set and propagates W3C context through Arq
+  job arguments.
+- `app/observability/metrics.py` defines the Prometheus series; `/metrics`
+  serves them and can require `METRICS_TOKEN`.
+- `/readyz` checks Postgres, Alembic revision, Redis/Arq, and storage.
+- `docs/slo.md`, `infra/prometheus/alerts.yml`, and
+  `infra/grafana/dashboards/authograph-overview.json` define and visualize the
+  SLOs.
+- Terraform in `infra/terraform/` provisions RDS PITR, versioned S3, ECS
+  circuit-breaker rollback, and CloudWatch alarms.
+
 ## Request flow (current)
 
 ```text
@@ -217,8 +245,10 @@ Browser → GET /api/v1/jobs/{id}/events?after=<seq>
 |---|---|
 | Postgres | users, sessions, jobs, job_events, blog content metadata, credit ledger, publications, payment events, audits |
 | Redis | queue, rate limits, short-lived locks, event fan-out |
-| S3/R2 | Markdown, images, public/private assets |
+| S3/R2 | Markdown, images, public/private assets (versioned) |
 | CDN | public assets and the frontend |
+| Prometheus/Grafana | metrics, SLO dashboards, alerts |
+| OTLP/Jaeger/Sentry | traces and exceptions |
 
 ## Related documents
 

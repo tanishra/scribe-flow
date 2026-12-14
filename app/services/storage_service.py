@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Optional
 from uuid import uuid4
 
+from ..observability.metrics import record_storage_error
 from ..ports.storage import StoredObject
 from ..services import asset_service
 from ..services.logging_service import logger
@@ -60,6 +61,28 @@ def set_adapter(adapter) -> None:
 def reset_adapter() -> None:
     global _adapter_override
     _adapter_override = None
+
+
+def _adapter_call(operation: str, method, *args, **kwargs):
+    try:
+        return method(*args, **kwargs)
+    except Exception:
+        record_storage_error(operation)
+        raise
+
+
+def ready() -> bool:
+    """Check that the configured storage backend is reachable."""
+    try:
+        _adapter_call(
+            "healthcheck",
+            get_adapter().exists,
+            "healthcheck/probe",
+        )
+        return True
+    except Exception as exc:
+        logger.error("Storage readiness check failed: %s", exc)
+        return False
 
 
 def _safe_component(value: str, name: str) -> str:
@@ -145,7 +168,9 @@ def _record_asset(
 
 def write_blog(user_id: int, job_id: str, content: str) -> str:
     key = blog_key(user_id, job_id)
-    stored = get_adapter().put(
+    stored = _adapter_call(
+        "put_blog",
+        get_adapter().put,
         key,
         content.encode("utf-8"),
         _CONTENT_TYPES[".md"],
@@ -156,7 +181,7 @@ def write_blog(user_id: int, job_id: str, content: str) -> str:
 
 def read_blog(user_id: int, job_id: str) -> str | None:
     key = blog_key(user_id, job_id)
-    data = get_adapter().get(key)
+    data = _adapter_call("read_blog", get_adapter().get, key)
     if data is not None:
         return data.decode("utf-8")
     if settings.storage_dual_read:
@@ -167,7 +192,11 @@ def read_blog(user_id: int, job_id: str) -> str | None:
 
 
 def delete_blog(user_id: int, job_id: str) -> None:
-    get_adapter().delete(blog_key(user_id, job_id))
+    _adapter_call(
+        "delete_blog",
+        get_adapter().delete,
+        blog_key(user_id, job_id),
+    )
 
 
 def write_image_bytes(
@@ -180,7 +209,13 @@ def write_image_bytes(
         raise ValueError("Asset exceeds the maximum size.")
     content_type = image_content_type(filename)
     key = image_key(user_id, job_id, filename)
-    stored = get_adapter().put(key, data, content_type)
+    stored = _adapter_call(
+        "put_image",
+        get_adapter().put,
+        key,
+        data,
+        content_type,
+    )
     _record_asset(user_id, job_id, "image", filename, stored)
     return key
 
@@ -191,7 +226,7 @@ def read_image_bytes(
     filename: str,
 ) -> bytes | None:
     key = image_key(user_id, job_id, filename)
-    data = get_adapter().get(key)
+    data = _adapter_call("read_image", get_adapter().get, key)
     if data is not None:
         return data
     if settings.storage_dual_read:
@@ -203,7 +238,7 @@ def read_image_bytes(
 
 def image_exists(user_id: int, job_id: str, filename: str) -> bool:
     key = image_key(user_id, job_id, filename)
-    if get_adapter().exists(key):
+    if _adapter_call("exists_image", get_adapter().exists, key):
         return True
     return settings.storage_dual_read and image_path(
         user_id, job_id, filename
@@ -211,15 +246,23 @@ def image_exists(user_id: int, job_id: str, filename: str) -> bool:
 
 
 def delete_image(user_id: int, job_id: str, filename: str) -> None:
-    get_adapter().delete(image_key(user_id, job_id, filename))
+    _adapter_call(
+        "delete_image",
+        get_adapter().delete,
+        image_key(user_id, job_id, filename),
+    )
 
 
 def delete_key(key: str) -> None:
-    get_adapter().delete(key)
+    _adapter_call("delete_key", get_adapter().delete, key)
 
 
 def list_keys(prefix: str = "") -> list[str]:
-    return get_adapter().list_keys(prefix)
+    return _adapter_call(
+        "list_keys",
+        get_adapter().list_keys,
+        prefix,
+    )
 
 
 def asset_url(job_id: str, filename: str) -> str:
@@ -307,6 +350,12 @@ def put_asset(
         if kind == "blog"
         else image_key(user_id, job_id, filename)
     )
-    stored = get_adapter().put(key, data, content_type)
+    stored = _adapter_call(
+        "put_image",
+        get_adapter().put,
+        key,
+        data,
+        content_type,
+    )
     _record_asset(user_id, job_id, kind, filename, stored)
     return stored

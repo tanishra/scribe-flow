@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any, Sequence
 
 from pydantic import BaseModel
@@ -9,6 +10,7 @@ from pydantic import BaseModel
 from ..domain.budgets import charge
 from ..domain.llm_roles import current_llm_role, current_variant
 from ..domain.usage import record_usage
+from ..observability import metrics
 from ..ports.llm import LLMResponse
 from ..services.logging_service import logger
 from ..settings import Settings, get_settings
@@ -20,19 +22,33 @@ class _StructuredOutput:
         self._schema = schema
 
     async def ainvoke(self, messages: Sequence[Any]) -> Any:
-        runnable = self._adapter._client().with_structured_output(
-            self._schema,
-            include_raw=True,
-        )
-        result = await runnable.ainvoke(messages)
-        if not isinstance(result, dict):
-            return result
-        if result.get("parsing_error"):
-            raise ValueError(
-                f"Structured output failed: {result['parsing_error']}"
+        operation = current_llm_role()
+        model = self._adapter.model_for_role(operation)
+        metrics.record_llm_request("openai", model, operation)
+        started = time.perf_counter()
+        try:
+            runnable = self._adapter._client().with_structured_output(
+                self._schema,
+                include_raw=True,
             )
-        self._adapter._charge_usage(result.get("raw"))
-        return result.get("parsed")
+            result = await runnable.ainvoke(messages)
+            if not isinstance(result, dict):
+                return result
+            if result.get("parsing_error"):
+                raise ValueError(
+                    f"Structured output failed: {result['parsing_error']}"
+                )
+            self._adapter._charge_usage(result.get("raw"))
+            return result.get("parsed")
+        except Exception as exc:
+            metrics.record_llm_error("openai", metrics.error_kind(exc))
+            raise
+        finally:
+            metrics.observe_llm_latency(
+                "openai",
+                model,
+                time.perf_counter() - started,
+            )
 
 
 class _Response:
@@ -102,9 +118,23 @@ class OpenAILLM:
         return self._instances[model]
 
     async def ainvoke(self, messages: Sequence[Any]) -> LLMResponse:
-        response = await self._client().ainvoke(messages)
-        self._charge_usage(response)
-        return _Response(str(response.content))
+        operation = current_llm_role()
+        model = self.model_for_role(operation)
+        metrics.record_llm_request("openai", model, operation)
+        started = time.perf_counter()
+        try:
+            response = await self._client().ainvoke(messages)
+            self._charge_usage(response)
+            return _Response(str(response.content))
+        except Exception as exc:
+            metrics.record_llm_error("openai", metrics.error_kind(exc))
+            raise
+        finally:
+            metrics.observe_llm_latency(
+                "openai",
+                model,
+                time.perf_counter() - started,
+            )
 
     def with_structured_output(
         self,

@@ -4,13 +4,18 @@ from __future__ import annotations
 
 import re
 import uuid
-from contextvars import ContextVar
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-_MAX_BODY = b'{"detail":"Request body too large."}'
+from .services.logging_service import (
+    job_id_ctx,
+    request_id_ctx,
+    route_ctx,
+    status_ctx,
+    user_id_ctx,
+)
 
-request_id_ctx: ContextVar[str] = ContextVar("request_id", default="-")
+_MAX_BODY = b'{"detail":"Request body too large."}'
 
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 
@@ -45,6 +50,10 @@ class RequestIDMiddleware:
         request_id = incoming if _REQUEST_ID_RE.match(incoming) else str(uuid.uuid4())
         scope.setdefault("state", {})["request_id"] = request_id
         token = request_id_ctx.set(request_id)
+        user_token = user_id_ctx.set("-")
+        job_token = job_id_ctx.set("-")
+        route_token = route_ctx.set("-")
+        status_token = status_ctx.set("-")
 
         async def send_with_request_id(message: Message) -> None:
             if message["type"] == "http.response.start":
@@ -56,6 +65,10 @@ class RequestIDMiddleware:
         try:
             await self.app(scope, receive, send_with_request_id)
         finally:
+            status_ctx.reset(status_token)
+            route_ctx.reset(route_token)
+            job_id_ctx.reset(job_token)
+            user_id_ctx.reset(user_token)
             request_id_ctx.reset(token)
 
 

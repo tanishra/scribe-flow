@@ -1,0 +1,14 @@
+# Test-only values used by CI and the test suite. Real credentials must never
+# be committed; this allowlist is intentionally narrow.
+title = "AuthoGraph gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Deterministic test secrets in CI workflows"
+regexes = [
+  '''CHjIdjIftqEzQyay3N79-0UdP3eOLgQQCFmR4g-eatI=''',
+  '''ci-test-secret-key-that-is-long-enough''',
+  '''test-secret-key-that-is-long-enough-for-tests''',
+]

@@ -49,6 +49,9 @@ services:
       REDIS_URL: redis://redis:6379/0
       USE_DURABLE_JOBS: "true"
       FORWARDED_ALLOW_IPS: 127.0.0.1
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
     ports:
       - "8000:8000"
     volumes:
@@ -64,14 +67,10 @@ services:
     command:
       - gunicorn
       - app.api:app
+      - --config
+      - gunicorn.conf.py
       - --workers
       - "2"
-      - --worker-class
-      - uvicorn.workers.UvicornWorker
-      - --bind
-      - 0.0.0.0:8000
-      - --access-logfile
-      - "-"
 
   worker:
     build: .
@@ -83,6 +82,8 @@ services:
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/authograph
       REDIS_URL: redis://redis:6379/0
       USE_DURABLE_JOBS: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
     volumes:
       - outputs:/app/outputs
     depends_on:

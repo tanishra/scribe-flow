@@ -11,8 +11,16 @@ from arq import Retry, cron
 from arq.connections import RedisSettings
 
 from app.container import get_container
-from app.database import create_db_and_tables, get_session
+from app.database import create_db_and_tables, engine, get_session
 from app.domain.jobs import JobStatus
+from app.observability import (
+    capture_exception,
+    instrument_database,
+    setup_observability,
+    shutdown_tracing,
+)
+from app.observability.jobs import job_run
+from app.observability.sentry import set_context
 from app.services import generation_service, job_service
 from app.services.logging_service import logger
 from app.settings import get_settings
@@ -83,8 +91,28 @@ async def _heartbeat_loop(
                 return
 
 
-async def generate_blog_job(_ctx, job_id: str) -> None:
+def _generation_status(job_id: str) -> str | None:
+    with next(get_session()) as session:
+        job = job_service.get_job(session, job_id)
+        return job.status if job else None
+
+
+async def generate_blog_job(
+    _ctx,
+    job_id: str,
+    trace_headers: dict[str, str] | None = None,
+) -> None:
     """Consume one durable generation job."""
+    async with job_run(
+        "generation",
+        job_id,
+        lambda: _generation_status(job_id),
+        trace_headers,
+    ):
+        await _generate_blog_job(_ctx, job_id)
+
+
+async def _generate_blog_job(_ctx, job_id: str) -> None:
     with next(get_session()) as session:
         job = job_service.mark_running(session, job_id, worker_id)
     if not job:
@@ -229,6 +257,7 @@ async def generate_blog_job(_ctx, job_id: str) -> None:
         logger.warning("Job %s exceeded its timeout.", job_id)
 
     except Exception as exc:
+        capture_exception(exc)
         error = f"{type(exc).__name__}: {exc}"[:2000]
         logger.error("Job %s failed: %s", job_id, error, exc_info=True)
         publish_payload = None
@@ -260,6 +289,9 @@ async def generate_blog_job(_ctx, job_id: str) -> None:
 async def startup(_ctx) -> None:
     if not settings.redis_url:
         raise RuntimeError("REDIS_URL is required to run the generation worker.")
+    setup_observability("authograph-worker")
+    instrument_database(engine)
+    set_context(worker=worker_id)
     if settings.database_url.startswith("sqlite"):
         create_db_and_tables()
     logger.info("Generation worker %s started.", worker_id)
@@ -267,6 +299,7 @@ async def startup(_ctx) -> None:
 
 async def shutdown(_ctx) -> None:
     logger.info("Generation worker %s stopped.", worker_id)
+    shutdown_tracing()
 
 
 def _redis_settings() -> RedisSettings:

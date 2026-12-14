@@ -148,6 +148,9 @@ class InMemoryQueue:
         self.publication_suffixes.append(suffix)
         return True
 
+    async def stats(self):
+        return 0, 0.0
+
     async def ready(self) -> bool:
         return True
 

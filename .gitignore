@@ -23,3 +23,7 @@ main.py
 appspec.yml
 fix_sequences.py
 repair_account.py
+infra/terraform/.terraform/
+*.tfstate
+*.tfstate.*
+load_tokens.json

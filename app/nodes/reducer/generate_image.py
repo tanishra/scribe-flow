@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ...domain.usage import record_usage
+from ...observability.metrics import record_image_generation
 from ...ports.events import emit_event
 from ...ports.images import ImageGenerator
 from ...schemas.node_io import ImageInput, ImageOutput
@@ -57,6 +58,7 @@ class GenerateImage:
                     image_count=1,
                     estimated_cost_usd=self.settings.image_cost_usd,
                 )
+                record_image_generation("gemini", "success")
                 logger.debug("Saved image object %s", key)
                 replacement_md = (
                     f"\n![{spec.alt}]"
@@ -65,6 +67,7 @@ class GenerateImage:
                 )
                 success = True
             except Exception as exc:
+                record_image_generation("gemini", "failed")
                 logger.warning(
                     "Image generation failed for %s: %s",
                     spec.filename,
@@ -77,6 +80,7 @@ class GenerateImage:
                     f"> **Error:** {exc}\n"
                 )
         else:
+            record_image_generation("gemini", "cached")
             replacement_md = (
                 f"\n![{spec.alt}]"
                 f"({storage_service.asset_url(job_id, spec.filename)})\n"

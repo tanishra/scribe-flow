@@ -38,6 +38,9 @@ class RedisQueue:
             suffix=suffix,
         )
 
+    async def stats(self) -> tuple[int, float]:
+        return await queue_service.queue_stats()
+
     async def ready(self) -> bool:
         return await queue_service.queue_ready()
 
