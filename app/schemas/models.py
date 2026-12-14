@@ -5,17 +5,37 @@ from typing import Annotated, Dict, List, Literal, Optional, TypedDict
 
 from pydantic import BaseModel, Field
 
+SectionType = Literal[
+    "introduction",
+    "core_concept",
+    "implementation",
+    "advanced_insight",
+    "comparison",
+    "case_study",
+    "common_mistakes",
+    "testing_observability",
+    "conclusion",
+]
+
 
 class Task(BaseModel):
     id: int
     title: str
+    section_type: SectionType = "core_concept"
     goal: str = Field(..., description="One sentence describing what the reader should be able to do/understand after this section.")
     bullets: List[str] = Field(..., description="3-6 concrete, non-overlapping subpoints to cover in this section.", min_length=3, max_length=6)
-    target_words: int = Field(..., description="Target word count for this section(120 - 450)")
+    target_words: int = Field(
+        ...,
+        ge=120,
+        le=450,
+        description="Target word count for this section (120 - 450).",
+    )
     tags: List[str] = Field(default_factory=list)
     requires_research: bool = False
     requires_citation: bool = False
     requires_code: bool = False
+    psychological_hook: Optional[str] = None
+    storytelling_or_analogy_angle: Optional[str] = None
 
 class Plan(BaseModel):
     blog_title: str
@@ -94,3 +114,9 @@ class State(TypedDict):
     seo: Dict[str, str]
     final: str
     thought: str
+
+
+class ReactAction(BaseModel):
+    action: Literal["search", "finish"] = "finish"
+    query: Optional[str] = None
+    reasoning: str = ""

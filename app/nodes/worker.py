@@ -3,7 +3,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from ..ports.events import emit_event
 from ..ports.llm import LLM
 from ..prompts.templates import WORKER_PROMPT
-from ..schemas.models import EvidenceItem, Plan, Task
+from ..schemas.node_io import WorkerInput, WorkerOutput
 from ..services.logging_service import logger
 
 
@@ -12,11 +12,12 @@ class WorkerNode:
         self.llm = llm
 
     async def __call__(self, payload: dict) -> dict:
-        task = Task(**payload["task"])
-        plan = Plan(**payload["plan"])
-        evidence = [EvidenceItem(**e) for e in payload.get("evidence", [])]
-        topic = payload["topic"]
-        mode = payload.get("mode", "closed_book")
+        data = WorkerInput.model_validate(payload)
+        task = data.task
+        plan = data.plan
+        evidence = data.evidence
+        topic = data.topic
+        mode = data.mode
 
         logger.info(f"--- WORKER NODE START (Task ID: {task.id}) ---")
         logger.info(f"Writing section: '{task.title}' for topic: {topic}")
@@ -80,4 +81,4 @@ class WorkerNode:
             logger.error(f"Worker failed for section '{task.title}': {e}")
             raise
 
-        return {"sections": [(task.id, section_md)]}
+        return WorkerOutput(sections=[(task.id, section_md)]).model_dump()

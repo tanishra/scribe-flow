@@ -12,6 +12,7 @@ from slowapi.errors import RateLimitExceeded
 
 from ..container import get_container
 from ..database import create_db_and_tables
+from ..graph.checkpoint import aclose_checkpointer
 from ..health import router as health_router
 from ..middleware import RequestIDMiddleware, RequestSizeLimitMiddleware
 from ..migrate import run_migrations
@@ -49,6 +50,7 @@ async def lifespan(app: FastAPI):
 
     yield
     await get_container().queue.close()
+    await aclose_checkpointer()
 
 
 def create_app() -> FastAPI:

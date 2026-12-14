@@ -112,6 +112,7 @@ async def generate_blog_job(_ctx, job_id: str) -> None:
             job.tone,
             job.user_id,
             should_cancel=lambda: _cancelled(job_id),
+            resume=job.attempts > 1,
         )
 
         with next(get_session()) as session:

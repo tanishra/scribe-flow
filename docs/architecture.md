@@ -9,6 +9,9 @@ This document describes the current system and the target shape we are moving to
 - Postgres stores users, sessions, jobs, job events, credits, assets, publications, payments, audits, OTPs, and feedback.
 - Generated Markdown and images are written through a storage port. Local disk is the development adapter; S3/R2 is the production adapter.
 - Durable jobs run in an Arq worker; the legacy in-process path remains behind `USE_DURABLE_JOBS=false`.
+- LangGraph runs with a Postgres checkpointer; `job_id` is the thread ID, so a failed step can resume.
+- Every LLM node has retry, timeout, and fallback-model behavior; jobs have token and cost budgets.
+- Prompts are versioned Markdown files loaded through a registry.
 - Progress streams from the Postgres event log through resumable SSE.
 - External services: OpenAI, Gemini, Tavily, Razorpay, Gmail SMTP, Dev.to, Hashnode, Medium, LinkedIn.
 
@@ -83,7 +86,10 @@ app/
   services/        # transaction orchestration and compatibility services
   nodes/           # thin graph nodes with injected ports
     reducer/       # MergeContent, DecideImages, GenerateImage, FinalizeSeo
-  graph/           # LangGraph wiring
+  graph/           # LangGraph wiring, Postgres checkpointer, thread config
+  prompts/         # registry + versions/v1/*.md
+  domain/budgets.py # token and cost budgets
+  schemas/node_io.py # explicit node input/output schemas
   api/             # FastAPI assembly and HTTP adapters
     app.py         # create_app, middleware, lifespan
     routes/        # jobs, blogs, assets
@@ -97,6 +103,19 @@ The `app/api.py` module became an `app/api/` package with a lifespan-managed
 application. The reducer became a package of single-responsibility nodes. The
 publishing router became one module per platform. The old public import paths
 in tests are preserved through thin compatibility shims where useful.
+
+### Graph reliability
+
+- `app/graph/checkpoint.py` selects `AsyncPostgresSaver` for Postgres and
+  `InMemorySaver` for SQLite/tests, and exposes `thread_config(job_id)`.
+- `run_workflow(..., resume=True)` resumes from the latest checkpoint;
+  `approval=...` resumes an `interrupt()` with `Command(resume=...)`.
+- `RetryPolicy` and per-node timeouts are attached in `create_workflow`.
+- `FallbackLLM` tries the secondary model for plain and structured calls.
+- `app/domain/budgets.py` enforces per-node and per-job token/cost limits.
+- `app/prompts/registry.py` loads versioned prompt files; prompt/schema drift
+  is covered by tests.
+- `docs/graph.md` is generated from the compiled graph.
 
 ## Request flow (current)
 

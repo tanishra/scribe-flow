@@ -85,8 +85,27 @@ class Settings(BaseSettings):
 
     # AI providers
     openai_api_key: str | None = None
+    openai_model: str = "gpt-4o-mini"
+    openai_fallback_model: str = "gpt-4.1-mini"
     google_api_key: str | None = None
     tavily_api_key: str | None = None
+
+    # Graph productionization
+    prompt_version: str = "v1"
+    enable_outline_approval: bool = False
+    enable_react_research: bool = False
+    react_max_steps: int = 5
+    react_timeout_seconds: int = 30
+    graph_node_retry_attempts: int = 2
+    graph_node_retry_initial_seconds: float = 0.5
+    graph_node_retry_max_seconds: float = 8.0
+    graph_node_timeout_seconds: float = 120.0
+    job_token_budget: int = 120000
+    job_cost_budget_usd: float = 2.0
+    node_token_budget: int = 30000
+    llm_input_cost_per_1k: float = 0.00015
+    llm_output_cost_per_1k: float = 0.0006
+    checkpoint_retention_days: int = 14
 
     # Email
     smtp_server: str = "smtp.gmail.com"
@@ -201,6 +220,22 @@ class Settings(BaseSettings):
             raise ValueError("ASSET_RETENTION_DAYS must be greater than zero")
         if self.max_asset_bytes <= 0:
             raise ValueError("MAX_ASSET_BYTES must be greater than zero")
+
+        positive_graph_settings = (
+            "react_max_steps",
+            "react_timeout_seconds",
+            "graph_node_retry_attempts",
+            "graph_node_retry_initial_seconds",
+            "graph_node_retry_max_seconds",
+            "graph_node_timeout_seconds",
+            "job_token_budget",
+            "job_cost_budget_usd",
+            "node_token_budget",
+            "checkpoint_retention_days",
+        )
+        for name in positive_graph_settings:
+            if getattr(self, name) <= 0:
+                raise ValueError(f"{name.upper()} must be greater than zero")
         return self
 
     @property
