@@ -13,7 +13,6 @@ from ...ports.publishers import PublisherError
 from ...schemas.db_models import Blog, User
 from ...services import credential_service, storage_service
 from ...services.logging_service import logger
-from ...services.publishing_content import prepare_content
 
 
 def require_owned_blog(db_blog: Blog | None, current_user: User) -> Blog:
@@ -29,21 +28,6 @@ def read_blog_content(db_blog: Blog) -> str:
     if not content:
         raise HTTPException(status_code=400, detail="Blog content is empty.")
     return content
-
-
-def absolute_asset_urls(content: str, backend_url: str, db_blog: Blog) -> str:
-    # Compatibility wrapper for callers that only have the blog metadata.
-    from sqlmodel import Session
-
-    from ...database import engine
-
-    with Session(engine) as session:
-        return prepare_content(
-            content,
-            db_blog,
-            session,
-            backend_url=backend_url,
-        )
 
 
 def resolve_credential(session: Session, user_id: int, provider: str):

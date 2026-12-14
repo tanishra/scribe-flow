@@ -27,3 +27,4 @@ infra/terraform/.terraform/
 *.tfstate
 *.tfstate.*
 load_tokens.json
+brag-output/composition/.hyperframes/

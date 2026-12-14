@@ -128,18 +128,20 @@ def test_shared_and_object_storage_assets_redirect(client, monkeypatch):
 
 
 def test_publish_rewrites_asset_urls_to_signed_urls(client, monkeypatch, tmp_path):
-    from app.routers.publish import _absolute_asset_urls
+    from app.services.publishing_content import prepare_content
 
     monkeypatch.setattr(storage_service, "BLOG_ROOT", tmp_path / "blogs")
     monkeypatch.setattr(storage_service, "IMAGE_ROOT", tmp_path / "images")
     owner = create_user()
     blog = _blog(owner)
 
-    rewritten = _absolute_asset_urls(
-        f"![x](/api/v1/assets/{blog.job_id}/one.png)",
-        "https://api.example",
-        blog,
-    )
+    with next(get_session()) as session:
+        rewritten = prepare_content(
+            f"![x](/api/v1/assets/{blog.job_id}/one.png)",
+            blog,
+            session,
+            backend_url="https://api.example",
+        )
 
     assert "signature=" in rewritten
     assert "](" + "https://api.example/api/v1/assets/" in rewritten

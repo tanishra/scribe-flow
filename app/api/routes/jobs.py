@@ -208,25 +208,6 @@ async def stream_job_events_v2(
     )
 
 
-@router.get("/stream/{job_id}")
-async def stream_job_events(
-    request: Request,
-    job_id: str,
-    token: str,
-    after: int = Query(0, ge=0),
-    last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
-    current_user: User | None = Depends(get_current_user_optional),
-    session: Session = Depends(get_session),
-):
-    """Deprecated token-in-query SSE endpoint, retained for one release."""
-    _authorize_stream(job_id, token, current_user, session)
-    return StreamingResponse(
-        _event_generator(job_id, _cursor(after, last_event_id), request),
-        media_type="text/event-stream",
-        headers=_SSE_HEADERS,
-    )
-
-
 @router.post(
     "/cancel/{job_id}",
     response_model=JobCancelledResponse,

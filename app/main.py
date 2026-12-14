@@ -1,4 +1,5 @@
 import asyncio
+import os
 
 from .container import Container, get_container
 from .domain.budgets import bind_budget, reset_budget
@@ -9,6 +10,16 @@ from .graph.workflow import create_workflow
 from .services import usage_service
 from .services.experiment_service import ExperimentService
 from .services.logging_service import logger
+from .settings import Settings
+
+
+def configure_langsmith(settings: Settings) -> None:
+    """Make optional LangSmith settings visible to LangChain's env loader."""
+    os.environ["LANGSMITH_TRACING"] = "true" if settings.langsmith_tracing else "false"
+    if settings.langsmith_api_key:
+        os.environ["LANGSMITH_API_KEY"] = settings.langsmith_api_key
+    os.environ["LANGSMITH_ENDPOINT"] = settings.langsmith_endpoint
+    os.environ["LANGSMITH_PROJECT"] = settings.langsmith_project
 
 
 def _initial_state(
@@ -49,6 +60,7 @@ async def run_workflow(
     logger.info("==================================================")
 
     resolved = container or get_container()
+    configure_langsmith(resolved.settings)
     checkpointer = await get_checkpointer(resolved.settings)
     app = create_workflow(resolved, checkpointer)
     config = thread_config(job_id)
