@@ -106,6 +106,17 @@ class Settings(BaseSettings):
     llm_input_cost_per_1k: float = 0.00015
     llm_output_cost_per_1k: float = 0.0006
     checkpoint_retention_days: int = 14
+    graph_writer_timeout_seconds: int = 900
+
+    # Content quality
+    enable_editor_pass: bool = True
+    editor_max_repairs: int = 2
+    editor_word_tolerance: float = 0.15
+    citation_coverage_target: float = 0.9
+    enable_url_liveness_check: bool = True
+    url_check_timeout_seconds: float = 3.0
+    quality_duplication_threshold: float = 0.2
+    enforce_citation_gate: bool = True
 
     # Email
     smtp_server: str = "smtp.gmail.com"
@@ -232,10 +243,20 @@ class Settings(BaseSettings):
             "job_cost_budget_usd",
             "node_token_budget",
             "checkpoint_retention_days",
+            "graph_writer_timeout_seconds",
+            "editor_max_repairs",
+            "editor_word_tolerance",
+            "url_check_timeout_seconds",
         )
         for name in positive_graph_settings:
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name.upper()} must be greater than zero")
+        if not 0 <= self.editor_word_tolerance <= 1:
+            raise ValueError("EDITOR_WORD_TOLERANCE must be between 0 and 1")
+        if not 0 <= self.citation_coverage_target <= 1:
+            raise ValueError("CITATION_COVERAGE_TARGET must be between 0 and 1")
+        if not 0 <= self.quality_duplication_threshold <= 1:
+            raise ValueError("QUALITY_DUPLICATION_THRESHOLD must be between 0 and 1")
         return self
 
     @property

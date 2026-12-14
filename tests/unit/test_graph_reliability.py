@@ -60,6 +60,7 @@ def _container(monkeypatch, tmp_path, **settings_overrides):
     monkeypatch.setattr(storage_service, "BLOG_ROOT", tmp_path / "blogs")
     monkeypatch.setattr(storage_service, "IMAGE_ROOT", tmp_path / "images")
     container = build_container()
+    settings_overrides.setdefault("enable_editor_pass", False)
     for key, value in settings_overrides.items():
         monkeypatch.setattr(container.settings, key, value)
     container.search = FakeSearch()

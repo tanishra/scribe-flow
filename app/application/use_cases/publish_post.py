@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from sqlmodel import Session
 
 from ...ports.publishers import PublicationRequest, PublisherRegistry
@@ -10,6 +12,7 @@ from ...schemas.db_models import Blog
 from ...services.credential_service import ResolvedCredential
 from ...settings import get_settings
 from ..dto import PublishResult
+from ..errors import ApplicationError
 
 
 class PublishPost:
@@ -34,6 +37,24 @@ class PublishPost:
         title: str | None = None,
         existing_url: str | None = None,
     ) -> PublishResult:
+        if self.settings.enforce_citation_gate and blog.quality_json:
+            try:
+                quality = json.loads(blog.quality_json)
+            except (TypeError, ValueError):
+                quality = {}
+            mode = quality.get("mode")
+            citation = quality.get("citation") or {}
+            coverage = citation.get("coverage", 1.0)
+            unsupported = citation.get("unsupported") or []
+            if (
+                mode in {"open_book", "hybrid"}
+                and (coverage < self.settings.citation_coverage_target or unsupported)
+            ):
+                raise ApplicationError(
+                    "This article has unsupported claims. Repair citations "
+                    "before publishing."
+                )
+
         request = PublicationRequest(
             secret=self.credential.secret,
             title=title or blog.title,

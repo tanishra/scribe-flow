@@ -39,6 +39,8 @@ class JobStatusResponse(BaseModel):
     intermediate_content: Optional[str] = ""
     is_public: bool = False
     share_url: Optional[str] = None
+    slug: Optional[str] = None
+    quality: Optional[Any] = None
 
 
 class JobCreatedResponse(BaseModel):

@@ -26,6 +26,7 @@ from .adapters.publishers import (
 from .adapters.razorpay_gateway import RazorpayGateway
 from .adapters.redis_queue import RedisQueue
 from .adapters.tavily_search import TavilySearch
+from .adapters.url_checker import default_url_checker
 from .ports.clock import Clock
 from .ports.credentials import SecretStore
 from .ports.events import EventBus
@@ -53,6 +54,7 @@ class Container:
     publishers: PublisherRegistry
     secret_store: SecretStore
     linkedin: LinkedInAPI
+    url_checker: Any
     _storage: Any = field(default=None, repr=False)
 
     @property
@@ -104,6 +106,7 @@ def build_container(settings: Settings | None = None) -> Container:
         ),
         secret_store=KMSStore(),
         linkedin=linkedin_api,
+        url_checker=default_url_checker,
     )
     from .services import credential_service, payment_service
 

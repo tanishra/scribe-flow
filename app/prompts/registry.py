@@ -41,6 +41,16 @@ _REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
         "caption",
         "prompt",
     ),
+    "editor": (
+        "content",
+        "notes",
+    ),
+    "seo": (
+        "meta_description",
+        "keywords",
+        "slug",
+        "keyword_clusters",
+    ),
 }
 
 

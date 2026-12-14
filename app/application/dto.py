@@ -34,6 +34,8 @@ class JobStatusView:
     intermediate_content: str
     is_public: bool
     share_url: Optional[str]
+    slug: Optional[str] = None
+    quality: Optional[dict[str, Any]] = None
 
 
 @dataclass(frozen=True)

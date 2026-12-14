@@ -49,6 +49,15 @@ class WorkerInput(BaseModel):
     evidence: list[EvidenceItem] = Field(default_factory=list)
     topic: str
     mode: str = "closed_book"
+    previous_ending: str = ""
+    next_goal: str = ""
+
+
+class SectionWriterInput(BaseModel):
+    plan: Plan
+    topic: str
+    mode: str = "closed_book"
+    evidence: list[EvidenceItem] = Field(default_factory=list)
 
 
 class WorkerOutput(BaseModel):
@@ -77,6 +86,7 @@ class MergeOutput(BaseModel):
 
 class DecideImagesInput(BaseModel):
     plan: Plan
+    content: str = ""
 
 
 class DecideImagesOutput(BaseModel):
@@ -91,11 +101,28 @@ class FinalizeInput(BaseModel):
     )
     user_id: int = 0
     job_id: str = ""
+    edited_md: str = ""
+    quality: dict[str, Any] = Field(default_factory=dict)
 
 
 class FinalizeOutput(BaseModel):
     final: str
     seo: dict[str, Any]
+    quality: dict[str, Any] = Field(default_factory=dict)
+
+
+class EditorInput(BaseModel):
+    plan: Plan
+    sections: list[tuple[int, str]]
+    evidence: list[EvidenceItem] = Field(default_factory=list)
+    mode: str = "closed_book"
+    topic: str = ""
+
+
+class EditorOutput(BaseModel):
+    sections: list[tuple[int, str]]
+    edited_md: str
+    quality: dict[str, Any] = Field(default_factory=dict)
 
 
 class OutlineInput(BaseModel):

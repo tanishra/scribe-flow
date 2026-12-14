@@ -10,6 +10,7 @@ from langgraph.types import Send
 from ...ports.events import emit_event
 from ...ports.ids import IdGenerator
 from ...ports.llm import LLM
+from ...prompts.style import IMAGE_STYLE_GUIDE
 from ...prompts.templates import DECIDE_IMAGES_SYSTEM
 from ...schemas.models import ImageDecisionList, State
 from ...schemas.node_io import DecideImagesInput, DecideImagesOutput
@@ -30,7 +31,12 @@ class DecideImages:
                 "message": "Visual Strategist is deciding on image placements...",
             },
         )
-        data = DecideImagesInput.model_validate(state)
+        data = DecideImagesInput.model_validate(
+            {
+                **state,
+                "content": state.get("edited_md") or state.get("merged_md", ""),
+            }
+        )
         tasks_summary = [
             {"id": task.id, "title": task.title, "goal": task.goal}
             for task in data.plan.tasks
@@ -42,7 +48,10 @@ class DecideImages:
                 [
                     SystemMessage(content=DECIDE_IMAGES_SYSTEM),
                     HumanMessage(
-                        content=f"Blog Plan:\n{json.dumps(tasks_summary, indent=2)}"
+                        content=(
+                            f"Blog Plan:\n{json.dumps(tasks_summary, indent=2)}\n\n"
+                            f"Final article:\n{data.content[:12000]}"
+                        )
                     ),
                 ]
             )
@@ -51,6 +60,10 @@ class DecideImages:
                 mapping = decision.model_dump()
                 # Never trust the model with a filesystem name or path.
                 mapping["filename"] = f"{self.ids.new_id()}.png"
+                mapping["prompt"] = (
+                    f"{mapping.get('prompt', '')}\n\n"
+                    f"Style guide: {IMAGE_STYLE_GUIDE}"
+                )
                 image_mappings.append(mapping)
             logger.info("AI decided on %s visual placements.", len(image_mappings))
             await emit_event(

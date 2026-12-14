@@ -10,3 +10,5 @@ RESEARCH_SYSTEM = prompt_registry.get("researcher").template
 ORCHESTRATION_PROMPT = prompt_registry.get("orchestrator").template
 WORKER_PROMPT = prompt_registry.get("worker").template
 DECIDE_IMAGES_SYSTEM = prompt_registry.get("decide_images").template
+EDITOR_SYSTEM = prompt_registry.get("editor").template
+SEO_SYSTEM = prompt_registry.get("seo").template

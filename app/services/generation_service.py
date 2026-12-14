@@ -33,6 +33,7 @@ class GenerationOutput:
     evidence: list[Any] = field(default_factory=list)
     image_specs: list[Any] = field(default_factory=list)
     seo: dict[str, Any] = field(default_factory=dict)
+    quality: dict[str, Any] = field(default_factory=dict)
     final: Optional[str] = None
     thoughts: list[str] = field(default_factory=list)
 
@@ -85,6 +86,7 @@ async def execute_generation(
         evidence=final_state.get("evidence", []),
         image_specs=final_state.get("image_specs", []),
         seo=final_state.get("seo", {}),
+        quality=final_state.get("quality", {}),
         final=final_state.get("final"),
     )
 
@@ -141,6 +143,10 @@ def finalize_blog_result(
     if isinstance(seo_data, dict):
         blog.meta_description = seo_data.get("meta_description", blog.meta_description)
         blog.keywords = seo_data.get("keywords", blog.keywords)
+        blog.slug = seo_data.get("slug", blog.slug)
+        blog.seo_json = json.dumps(seo_data)
+    if output.quality:
+        blog.quality_json = json.dumps(output.quality)
     if output.thoughts:
         blog.thoughts_json = json.dumps(output.thoughts)
     if output.final:

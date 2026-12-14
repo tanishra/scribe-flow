@@ -12,6 +12,11 @@ This document describes the current system and the target shape we are moving to
 - LangGraph runs with a Postgres checkpointer; `job_id` is the thread ID, so a failed step can resume.
 - Every LLM node has retry, timeout, and fallback-model behavior; jobs have token and cost budgets.
 - Prompts are versioned Markdown files loaded through a registry.
+- A sequential writer supplies previous-ending/next-goal context, and an editor
+  pass enforces budgets, bullets, duplication, and citations.
+- Citation IDs are stable URL-derived IDs; cited URLs are liveness-checked.
+- SEO uses the full article and stores slug, keyword clusters, JSON-LD, and a
+  quality report.
 - Progress streams from the Postgres event log through resumable SSE.
 - External services: OpenAI, Gemini, Tavily, Razorpay, Gmail SMTP, Dev.to, Hashnode, Medium, LinkedIn.
 
@@ -85,11 +90,17 @@ app/
                    # payments, sessions, credentials, audit, OTP, UnitOfWork
   services/        # transaction orchestration and compatibility services
   nodes/           # thin graph nodes with injected ports
+    writer.py      # sequential writer with previous/next context
+    editor.py      # quality, citations, duplication, budgets
     reducer/       # MergeContent, DecideImages, GenerateImage, FinalizeSeo
   graph/           # LangGraph wiring, Postgres checkpointer, thread config
-  prompts/         # registry + versions/v1/*.md
+  prompts/         # registry + versions/v1/*.md + style guide
   domain/budgets.py # token and cost budgets
   schemas/node_io.py # explicit node input/output schemas
+  schemas/quality.py # quality, citation, editor DTOs
+  services/quality_service.py # deterministic checks and repairs
+  services/citation_service.py # stable IDs and citation helpers
+  adapters/url_checker.py # HTTP liveness checker
   api/             # FastAPI assembly and HTTP adapters
     app.py         # create_app, middleware, lifespan
     routes/        # jobs, blogs, assets
@@ -116,6 +127,22 @@ in tests are preserved through thin compatibility shims where useful.
 - `app/prompts/registry.py` loads versioned prompt files; prompt/schema drift
   is covered by tests.
 - `docs/graph.md` is generated from the compiled graph.
+
+### Content quality
+
+- `app/nodes/writer.py` writes sections in order so each writer sees the
+  previous ending and next goal.
+- `app/nodes/editor.py` repairs failing sections, enforces ±15% word budgets,
+  appends missing bullets, removes duplicate sentences, checks intro/conclusion
+  structure, and audits citations.
+- `app/services/quality_service.py` contains deterministic checks; the editor
+  uses the LLM only for section repairs and claim mapping.
+- `app/services/citation_service.py` builds stable URL-derived evidence IDs.
+  `app/adapters/url_checker.py` checks cited URLs with HEAD/GET and a short
+  timeout; the container injects it into the editor.
+- `app/services/quality_service.py` also builds JSON-LD `Article` markup.
+- `Blog.slug`, `Blog.seo_json`, and `Blog.quality_json` persist the result.
+- `PublishPost` applies the citation gate for open-book/hybrid articles.
 
 ## Request flow (current)
 

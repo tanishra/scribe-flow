@@ -224,9 +224,12 @@ class Blog(SQLModel, table=True):
     thoughts_json: Optional[str] = Field(default="[]")
     intermediate_content: Optional[str] = Field(default="")
     
-    # SEO Fields
+    # SEO and quality
     meta_description: Optional[str] = Field(default=None)
     keywords: Optional[str] = Field(default=None)
+    slug: Optional[str] = Field(default=None, index=True)
+    seo_json: Optional[str] = Field(default=None)
+    quality_json: Optional[str] = Field(default=None)
     
     # Publishing
     devto_url: Optional[str] = Field(default=None)

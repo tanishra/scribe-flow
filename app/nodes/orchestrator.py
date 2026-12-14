@@ -1,5 +1,4 @@
 from langchain_core.messages import HumanMessage, SystemMessage
-from langgraph.types import Send
 
 from ..ports.events import emit_event
 from ..ports.llm import LLM
@@ -51,20 +50,3 @@ class OrchestratorNode:
         await emit_event("thought", {"message": plan.reasoning})
         output = OrchestratorOutput(plan=plan, thought=plan.reasoning)
         return {"plan": output.plan, "thought": output.thought}
-
-def fanout(state: State):
-    tasks = state["plan"].tasks
-    logger.info(f"Fanning out {len(tasks)} tasks to Workers.")
-    return [
-        Send(
-            "worker",
-            {
-                "task": task.model_dump(),
-                "topic": state["topic"],
-                "mode": state["mode"],
-                "plan": state["plan"].model_dump(),
-                "evidence": [e.model_dump() for e in state.get("evidence", [])],
-            },
-        )
-        for task in tasks
-    ]

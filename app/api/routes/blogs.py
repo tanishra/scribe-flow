@@ -92,11 +92,19 @@ async def get_public_blog(
     content = storage_service.read_blog(db_blog.user_id, db_blog.job_id)
     if content is None:
         raise HTTPException(status_code=404, detail="Blog content not found.")
+    seo = {}
+    if db_blog.seo_json:
+        try:
+            seo = json.loads(db_blog.seo_json)
+        except (TypeError, ValueError):
+            seo = {}
     return {
         "title": db_blog.title,
         "content": content,
         "meta_description": db_blog.meta_description,
         "author": "AuthoGraph User",
+        "slug": db_blog.slug,
+        "schema_markup": seo.get("schema_markup", {}),
     }
 
 
@@ -123,6 +131,10 @@ async def get_history(
             "is_public": blog.is_public,
             "share_url": (
                 settings.share_url(blog.job_id) if blog.is_public else None
+            ),
+            "slug": blog.slug,
+            "quality": (
+                json.loads(blog.quality_json) if blog.quality_json else None
             ),
         }
         for blog in blogs
@@ -154,12 +166,25 @@ async def render_public_blog(
     title = html.escape(db_blog.title or "AuthoGraph AI Blog")
     description = html.escape((db_blog.meta_description or "")[:160])
     canonical_url = html.escape(settings.share_url(job_id), quote=True)
+    schema_script = ""
+    if db_blog.seo_json:
+        try:
+            seo = json.loads(db_blog.seo_json)
+        except (TypeError, ValueError):
+            seo = {}
+        schema = seo.get("schema_markup")
+        if schema:
+            payload = json.dumps(schema).replace("</", "<\\/")
+            schema_script = (
+                '<script type="application/ld+json">'
+                f"{payload}</script>"
+            )
     csp = (
         "default-src 'none'; img-src 'self' https: data:; "
         "style-src 'unsafe-inline'; base-uri 'none'; "
         "form-action 'none'; frame-ancestors 'none'"
     )
-    body = f"""<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>{title}</title><meta name="description" content="{description}"><link rel="canonical" href="{canonical_url}"><meta name="author" content="AuthoGraph AI"><style>body {{ font-family: Georgia, serif; line-height: 1.8; max-width: 740px; margin: 50px auto; padding: 20px; color: #292929; }} h1 {{ font-family: sans-serif; font-size: 42px; }} img {{ max-width: 100%; height: auto; display: block; margin: 2em auto; }} pre {{ background: #f4f4f4; padding: 20px; overflow-x: auto; }}</style></head><body><article><header><h1>{title}</h1></header><section class="content">{html_body}</section></article></body></html>"""
+    body = f"""<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>{title}</title><meta name="description" content="{description}"><link rel="canonical" href="{canonical_url}"><meta name="author" content="AuthoGraph AI">{schema_script}<style>body {{ font-family: Georgia, serif; line-height: 1.8; max-width: 740px; margin: 50px auto; padding: 20px; color: #292929; }} h1 {{ font-family: sans-serif; font-size: 42px; }} img {{ max-width: 100%; height: auto; display: block; margin: 2em auto; }} pre {{ background: #f4f4f4; padding: 20px; overflow-x: auto; }}</style></head><body><article><header><h1>{title}</h1></header><section class="content">{html_body}</section></article></body></html>"""
     return HTMLResponse(
         content=body,
         headers={"Content-Security-Policy": csp},

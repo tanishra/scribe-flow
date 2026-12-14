@@ -3,12 +3,14 @@ from langgraph.types import RetryPolicy
 
 from ..domain.budgets import BudgetExceeded
 from ..domain.jobs import JobCancelled
-from ..nodes.orchestrator import OrchestratorNode, fanout
+from ..nodes.editor import EditorNode
+from ..nodes.orchestrator import OrchestratorNode
 from ..nodes.outline import OutlineApproval
 from ..nodes.reducer import ImageWorkerNode, ReducerNode
 from ..nodes.researcher import ResearcherNode
 from ..nodes.router import RouterNode, route_next
 from ..nodes.worker import WorkerNode
+from ..nodes.writer import WriteSections
 from ..schemas.models import State
 
 
@@ -37,7 +39,13 @@ def create_workflow(container, checkpointer=None):
     orchestrator = OrchestratorNode(container.llm)
     outline = OutlineApproval()
     worker = WorkerNode(container.llm)
-    reducer = ReducerNode(container.llm, container.ids)
+    writer = WriteSections(worker, settings=settings)
+    editor = EditorNode(
+        container.llm,
+        settings=settings,
+        url_checker=container.url_checker,
+    )
+    reducer = ReducerNode(container.llm, container.ids, settings=settings)
     image_worker = ImageWorkerNode(container.image_generator)
 
     # --- Reducer Subgraph (Optimized with Fanout) ---
@@ -48,6 +56,13 @@ def create_workflow(container, checkpointer=None):
         retry_policy=retry_policy,
         timeout=timeout,
     )
+    if settings.enable_editor_pass:
+        reducer_graph.add_node(
+            "editor",
+            editor,
+            retry_policy=retry_policy,
+            timeout=timeout,
+        )
     reducer_graph.add_node(
         "decide_images",
         reducer.decide_images,
@@ -68,7 +83,11 @@ def create_workflow(container, checkpointer=None):
     )
 
     reducer_graph.add_edge(START, "merge_content")
-    reducer_graph.add_edge("merge_content", "decide_images")
+    if settings.enable_editor_pass:
+        reducer_graph.add_edge("merge_content", "editor")
+        reducer_graph.add_edge("editor", "decide_images")
+    else:
+        reducer_graph.add_edge("merge_content", "decide_images")
     reducer_graph.add_conditional_edges(
         "decide_images",
         reducer.fanout_images,
@@ -100,10 +119,10 @@ def create_workflow(container, checkpointer=None):
         timeout=timeout,
     )
     graph.add_node(
-        "worker",
-        worker,
+        "writer",
+        writer,
         retry_policy=retry_policy,
-        timeout=timeout,
+        timeout=settings.graph_writer_timeout_seconds,
     )
     graph.add_node(
         "reducer",
@@ -128,15 +147,11 @@ def create_workflow(container, checkpointer=None):
             timeout=timeout,
         )
         graph.add_edge("orchestrator", "outline_approval")
-        graph.add_conditional_edges(
-            "outline_approval",
-            fanout,
-            ["worker"],
-        )
+        graph.add_edge("outline_approval", "writer")
     else:
-        graph.add_conditional_edges("orchestrator", fanout, ["worker"])
+        graph.add_edge("orchestrator", "writer")
 
-    graph.add_edge("worker", "reducer")
+    graph.add_edge("writer", "reducer")
     graph.add_edge("reducer", END)
 
     return graph.compile(checkpointer=checkpointer)
