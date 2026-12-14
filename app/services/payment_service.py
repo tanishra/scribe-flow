@@ -21,6 +21,7 @@ from sqlmodel import Session, select
 
 from ..schemas.db_models import PaymentEvent, PaymentOrder, Transaction, User
 from ..settings import get_settings
+from .credit_service import credit_service
 from .logging_service import logger
 
 
@@ -298,13 +299,21 @@ def grant_credits_once(
         razorpay_order_id=order.provider_order_id,
         razorpay_payment_id=payment_id,
     )
-    user.credits_left += order.credits
+    credit_service.grant(
+        session,
+        order.user_id,
+        order.credits,
+        reason="payment",
+        ref_type="payment_order",
+        ref_id=order.provider_order_id,
+        idempotency_key=f"payment:{payment_id}",
+        commit=False,
+    )
     order.status = "paid"
     order.provider_payment_id = payment_id
     order.updated_at = _utcnow()
 
     session.add(transaction)
-    session.add(user)
     session.add(order)
 
     try:
@@ -379,6 +388,13 @@ def _payment_entity(payload: dict[str, Any]) -> dict[str, Any]:
         raise PaymentMismatch("Webhook payload is missing the payment entity.") from exc
 
 
+def _refund_entity(payload: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return payload["payload"]["refund"]["entity"]
+    except (KeyError, TypeError) as exc:
+        raise PaymentMismatch("Webhook payload is missing the refund entity.") from exc
+
+
 def handle_webhook(
     session: Session,
     raw_body: str,
@@ -440,8 +456,39 @@ def handle_webhook(
                 order.updated_at = _utcnow()
                 session.add(order)
         elif event_type == "refund.processed":
-            # Refunds are recorded; credit reversal is handled manually for now.
-            pass
+            entity = _refund_entity(payload)
+            refund_id = entity.get("id") or event_id
+            payment_id = entity.get("payment_id")
+            try:
+                refund_amount = int(entity.get("amount") or 0)
+            except (TypeError, ValueError) as exc:
+                raise PaymentMismatch("Refund amount is invalid.") from exc
+            transaction = session.exec(
+                select(Transaction).where(
+                    Transaction.razorpay_payment_id == payment_id
+                )
+            ).first()
+            order = session.exec(
+                select(PaymentOrder).where(
+                    PaymentOrder.provider_payment_id == payment_id
+                )
+            ).first()
+            if transaction and order and refund_amount == order.amount:
+                credit_service.refund(
+                    session,
+                    order.user_id,
+                    order.credits,
+                    reason="payment_refund",
+                    ref_type="payment_refund",
+                    ref_id=str(refund_id),
+                    idempotency_key=f"refund:{refund_id}",
+                    commit=False,
+                )
+                order.status = "refunded"
+                order.updated_at = _utcnow()
+                session.add(order)
+            else:
+                event.status = "ignored"
         else:
             event.status = "ignored"
 

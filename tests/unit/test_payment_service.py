@@ -7,6 +7,7 @@ from sqlmodel import select
 from app.database import get_session
 from app.schemas.db_models import PaymentOrder, Transaction, User
 from app.services import payment_service
+from app.services.credit_service import credit_service
 from app.services.payment_service import (
     PaymentConflict,
     PaymentMismatch,
@@ -23,6 +24,7 @@ def _user() -> User:
         session.add(user)
         session.commit()
         session.refresh(user)
+        credit_service.ensure_account(session, user.id or 0, commit=True)
         return user
 
 

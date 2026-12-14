@@ -17,7 +17,7 @@ from app.domain.jobs import JobStatus
 from app.services import generation_service, job_service
 from app.services.logging_service import logger
 from app.settings import get_settings
-from workers.reaper import prune_job_events, reap_jobs
+from workers.reaper import prune_job_events, reap_jobs, reconcile_credits_job
 
 settings = get_settings()
 worker_id = f"{socket.gethostname()}:{os.getpid()}"
@@ -266,6 +266,7 @@ class WorkerSettings:
     cron_jobs = [
         cron(reap_jobs, second={0, 30}, run_at_startup=True),
         cron(prune_job_events, hour=3, minute=0),
+        cron(reconcile_credits_job, hour=4, minute=0),
     ]
     redis_settings = _redis_settings()
     queue_name = settings.job_queue_name

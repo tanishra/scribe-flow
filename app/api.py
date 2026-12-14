@@ -36,6 +36,8 @@ from .schemas.events import JobEventOut
 from .services import generation_service, job_service, queue_service, storage_service
 from .services.auth_service import create_stream_token, decode_stream_token
 from .services.content_safety import sanitize_html
+from .services.credit_service import InsufficientCredits
+from .services.credit_service import credit_service as credits
 from .services.generation_service import GenerationCancelled
 from .services.logging_service import logger
 from .settings import get_settings
@@ -169,11 +171,9 @@ def _cancel_in_process_job(job_id: str) -> None:
 
         blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
         if blog and blog.status in {"queued", "processing"}:
+            credits.release(session, blog.user_id, job_id, commit=False)
             blog.status = "abandoned"
-            db_user = session.get(User, blog.user_id)
-            if db_user:
-                db_user.credits_left += 1
-                session.add(db_user)
+            blog.error = "Cancelled by user."
             session.add(blog)
             session.commit()
 
@@ -182,6 +182,7 @@ def _fail_in_process_job(job_id: str, error: str) -> None:
     with next(get_session()) as session:
         blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
         if blog and blog.status not in {"abandoned", "completed"}:
+            credits.release(session, blog.user_id, job_id, commit=False)
             blog.status = "failed"
             blog.error = error
             session.add(blog)
@@ -222,7 +223,20 @@ async def generate_blog_task_streaming(
                 should_cancel=lambda: _blog_is_cancelled(job_id),
             )
             with next(get_session()) as session:
-                blog = generation_service.finalize_blog_result(session, job_id, output)
+                blog = generation_service.finalize_blog_result(
+                    session,
+                    job_id,
+                    output,
+                    commit=False,
+                )
+                if blog and blog.status == "completed":
+                    credits.capture(
+                        session,
+                        blog.user_id,
+                        job_id,
+                        commit=False,
+                    )
+                session.commit()
             if blog and blog.status == "completed":
                 await _publish_job_event(
                     job_id,
@@ -495,11 +509,9 @@ async def cancel_job(
         logger.warning("Cancellation requested for durable job %s", job_id)
     elif db_blog.status in {"queued", "processing"}:
         # Legacy in-process job without a durable Job row.
+        credits.release(session, db_blog.user_id, job_id, commit=False)
         db_blog.status = "abandoned"
-        db_user = session.get(User, current_user.id)
-        if db_user:
-            db_user.credits_left += 1
-            session.add(db_user)
+        db_blog.error = "Cancelled by user."
         session.add(db_blog)
         session.commit()
         await _publish_job_event(
@@ -573,9 +585,6 @@ async def create_blog_job(
             "status": job.status,
         }
 
-    if current_user.credits_left <= 0:
-        raise HTTPException(status_code=403, detail="Free tier limit reached. Please upgrade.")
-
     job_id = str(uuid.uuid4())
 
     new_blog = Blog(
@@ -586,11 +595,19 @@ async def create_blog_job(
         status="queued"
     )
     session.add(new_blog)
-    
-    db_user = session.get(User, current_user.id)
-    if not db_user: raise HTTPException(status_code=404, detail="User not found")
-    db_user.credits_left -= 1
-    session.add(db_user)
+
+    try:
+        credits.hold(
+            session,
+            current_user.id or 0,
+            job_id,
+            amount=1,
+            commit=False,
+        )
+    except InsufficientCredits as exc:
+        session.rollback()
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
     session.commit()
     
     # Use asyncio.create_task instead of background_tasks to allow tracking/cancellation
