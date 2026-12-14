@@ -1,18 +1,18 @@
 # End-to-end tests
 
-Playwright end-to-end coverage arrives with the frontend refactor. For Week 0 this
-folder is a placeholder so the test layout is complete.
+`test_full_portfolio_flow.py` exercises the complete API flow with real
+Postgres/SQLite, storage, event log, credit ledger, and the real LangGraph
+worker, while external providers are deterministic fakes:
 
-Planned scenarios:
+1. Google sign-in and session cookie
+2. Durable job creation with an idempotency key
+3. LangGraph worker generation, SEO/quality persistence, and events
+4. Draft edit and public share/render
+5. Dev.to publish with idempotent replay and publication status
+6. Payment order, verification, replay, and credit/payment reconciliation
 
-- Sign in with a test account.
-- Start a generation with a mocked provider.
-- Watch progress, edit the draft, and download it.
-- Share the blog and open the public page.
-- Publish to a mocked platform and see the result.
-
-Run unit and integration tests now with:
+Run:
 
 ```bash
-pytest tests/unit tests/integration
+pytest tests/e2e
 ```

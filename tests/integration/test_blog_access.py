@@ -203,13 +203,13 @@ def test_stream_requires_matching_token(client, storage):
     other = create_user()
     blog = _create_blog(owner)
 
-    missing = client.get(f"/api/v1/stream/{blog.job_id}")
-    invalid = client.get(f"/api/v1/stream/{blog.job_id}?token=bad")
+    missing = client.get(f"/api/v1/jobs/{blog.job_id}/stream")
+    invalid = client.get(f"/api/v1/jobs/{blog.job_id}/stream?token=bad")
     wrong_user = client.get(
-        f"/api/v1/stream/{blog.job_id}?token={create_stream_token(blog.job_id, other.id or 0)}"
+        f"/api/v1/jobs/{blog.job_id}/stream?token={create_stream_token(blog.job_id, other.id or 0)}"
     )
 
-    assert missing.status_code == 422
+    assert missing.status_code == 401
     assert invalid.status_code == 401
     assert wrong_user.status_code == 404
 

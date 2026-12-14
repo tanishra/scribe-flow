@@ -139,6 +139,7 @@ It returns component-level JSON and `503` when any required check fails.
 ## Verification
 
 - **304 tests pass** on Python 3.11 and 3.13 with Redis enabled.
+- CI #53 (week branch), #56 (CI secret-scan fix), and #57 (main) are green.
 - Ruff, import-linter (4 contracts), and targeted mypy pass.
 - Evals: 30/30 offline gates pass.
 - Prometheus rule simulations: payment mismatch, queue backlog, and storage

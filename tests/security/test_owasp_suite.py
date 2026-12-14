@@ -179,3 +179,39 @@ def test_public_blog_requires_explicit_share(client) -> None:
     blog = _completed_blog(owner, public=False)
     assert client.get(f"/api/v1/public/blogs/{blog.job_id}").status_code == 404
     assert client.get(f"/api/v1/public/render/{blog.job_id}").status_code == 404
+
+
+def test_dockerignore_keeps_secrets_out_of_image() -> None:
+    from pathlib import Path
+
+    ignored = {
+        line.strip().rstrip("/")
+        for line in Path(".dockerignore").read_text().splitlines()
+        if line.strip()
+    }
+    for entry in (".env", ".git", "outputs", "database.db", "*.log"):
+        assert entry in ignored
+
+
+def test_vercel_headers_include_csp_and_hsts() -> None:
+    import json
+    from pathlib import Path
+
+    config = json.loads(Path("frontend-react/vercel.json").read_text())
+    headers = {
+        item["key"]: item["value"]
+        for item in config["headers"][0]["headers"]
+    }
+    assert "Content-Security-Policy" in headers
+    assert "Strict-Transport-Security" in headers
+    assert headers["X-Content-Type-Options"] == "nosniff"
+
+
+def test_frontend_has_no_active_localstorage_token_write() -> None:
+    from pathlib import Path
+
+    source = Path(
+        "frontend-react/src/contexts/AuthContext.tsx"
+    ).read_text()
+    assert "localStorage.setItem" not in source
+    assert "localStorage.getItem" not in source

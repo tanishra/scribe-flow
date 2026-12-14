@@ -1,259 +1,221 @@
 # Architecture
 
-This document describes the current system and the target shape we are moving toward. The detailed week-by-week plan is in [`refactor.md`](../refactor.md); the full review is in [`Review.md`](../Review.md).
+AuthoGraph is a production-style, modular-monolith content pipeline for generating,
+editing, evaluating, sharing, and publishing technical articles. It keeps a small
+FastAPI API surface, a separate durable worker role, and a React SPA, while
+preserving a strong boundary between domain logic, application workflows, ports,
+and external adapters.
 
-## Current shape
+> The week-by-week implementation history lives in [`refactor.md`](../refactor.md).
+> The original security review is in [`Review.md`](../Review.md), and the final
+> security sign-off is in [`final-security-review.md`](final-security-review.md).
 
-- One FastAPI application (`app/api.py`) contains the public API, auth, payments, publishing, admin, and the LangGraph workflow.
-- The React SPA (`frontend-react/`) calls the API through Vercel rewrites.
-- Postgres stores users, sessions, jobs, job events, credits, assets, publications, payments, audits, OTPs, and feedback.
-- Generated Markdown and images are written through a storage port. Local disk is the development adapter; S3/R2 is the production adapter.
-- Durable jobs run in an Arq worker; the legacy in-process path remains behind `USE_DURABLE_JOBS=false`.
-- LangGraph runs with a Postgres checkpointer; `job_id` is the thread ID, so a failed step can resume.
-- Every LLM node has retry, timeout, and fallback-model behavior; jobs have token and cost budgets.
-- Prompts are versioned Markdown files loaded through a registry.
-- A sequential writer supplies previous-ending/next-goal context, and an editor
-  pass enforces budgets, bullets, duplication, and citations.
-- Citation IDs are stable URL-derived IDs; cited URLs are liveness-checked.
-- SEO uses the full article and stores slug, keyword clusters, JSON-LD, and a
-  quality report.
-- Usage events record tokens, images, cost, plan, and A/B variant per call.
-- Golden-set evals run in CI and persist `eval_runs`.
-- Model roles route cheap/strong models; moderation and PII gates run before
-  publishing.
-- Publishing uses a durable `publications` outbox with idempotency keys,
-  retries, dead-letter state, and a dedicated worker path.
-- LinkedIn OAuth and refresh tokens live in the encrypted credential vault.
-- Structured JSON logs carry request/job/user context and redact secrets/PII.
-- OpenTelemetry traces span API, queue, worker, database, storage, and provider
-  calls; Sentry is optional and scrubbed.
-- Prometheus metrics expose SLOs for API latency, jobs, queue age, providers,
-  publishing, payments, storage, cost, and SSE.
-- Progress streams from the Postgres event log through resumable SSE.
-- External services: OpenAI, Gemini, Tavily, Razorpay, Gmail SMTP, Dev.to, Hashnode, Medium, LinkedIn.
+## Runtime topology
 
-## Target shape
+```mermaid
+flowchart LR
+    UI[React SPA<br/>Vite + TypeScript] -->|REST + cookies| API[FastAPI API<br/>stateless]
+    API --> PG[(PostgreSQL<br/>jobs, events, credits,<br/>publications, sessions)]
+    API --> RD[(Redis / Arq<br/>queue + rate limits)]
+    RD --> W[Arq Worker<br/>LangGraph + publishing]
+    W --> PG
+    W --> ST[(Storage port<br/>local disk / S3-R2)]
+    API --> ST
+    API --> OBS[Logs / OTLP / Prometheus / Sentry]
+    W --> OBS
+    W --> EXT[LLM, search, image,<br/>publishers, payments]
+    API --> EXT
+```
 
-The product remains a **modular monolith**, split into two runtime roles:
+**Runtime roles**
+
+- **API**: authentication/sessions, job creation, SSE gateway, blog/assets,
+  payments, admin, publishing routes, health/readiness/metrics.
+- **Worker**: generation jobs (`generate_blog_job`), publication outbox jobs
+  (`publish_publication_job`), reaper/cron jobs, credit reconciliation, retention.
+- **Postgres**: system of record for all durable state.
+- **Redis**: Arq queue, shared rate limits, and short-lived runtime coordination.
+- **Storage port**: local disk for development/tests; S3-compatible object
+  storage for production. Markdown and images are stored under owner/job keys.
+
+## Request flows
+
+### Durable generation
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant A as API
+    participant P as Postgres
+    participant R as Redis/Arq
+    participant W as Worker
+    participant G as LangGraph
+
+    B->>A: POST /api/v1/generate + Idempotency-Key
+    A->>P: create Job + credit hold
+    A->>R: enqueue generate_blog_job
+    A-->>B: 202 + job_id + stream token
+    W->>P: claim job, heartbeat, timeout
+    W->>G: run workflow with job_id thread
+    G-->>P: append job_events (mirrored summary)
+    B->>A: GET /jobs/{id}/stream (resume cursor)
+    A->>P: read events after seq
+    A-->>B: SSE progress
+    W->>P: finalize Blog + SEO + quality, capture hold
+```
+
+- The in-process path (`USE_DURABLE_JOBS=false`) remains only as a local
+  single-process fallback; durable jobs are enabled in compose and the standard
+  production shape.
+- `job_events` is append-only and ordered per job; SSE replays from `after` or
+  `Last-Event-ID`.
+- Cancellation is checked at safe points, emits a terminal event, and releases
+  the hold exactly once.
+
+### Publishing
+
+- `publications` is a durable outbox keyed by `(job, platform, content version)`.
+- `PublicationService` owns attempt, retry/backoff, dead-letter, and token refresh.
+- `workers/publishing_worker.py` processes queued/scheduled/due rows and runs a
+  daily LinkedIn token-refresh cron.
+- Atomic claims prevent concurrent API/worker attempts; stale `publishing` locks
+  are recovered after 15 minutes.
+- Per-platform adapters implement `publish`, `validate`, and `refresh` for
+  Dev.to, Hashnode, Medium, and LinkedIn. Renderers build tags, canonical URLs,
+  and cover images. CDN-backed assets are marked public for publishing, otherwise
+  links are rewritten to 7-day signed URLs.
+- Publish blocks unsafe or unsupported content using the moderation/PII,
+  citation, and originality gates.
+
+### Payments and credits
+
+- Orders are server-priced from the plan catalog and verified against the
+  gateway; webhook events are idempotent.
+- `credit_ledger` is append-only; `credit_holds` track per-job holds.
+- Every grant, hold, capture, release, and adjustment has an idempotency key.
+- `scripts/reconcile_credits.py` compares cached balances, ledger, transactions,
+  jobs, and holds; the worker runs the same reconciliation daily.
+
+## Code map
 
 ```text
-API (stateless)                Worker (queue consumer)
-  auth, payments, publishing     LangGraph workflow
-  SSE gateway                    image generation
-  admin                          storage writes
-        │                              │
-        └────────── Postgres ──────────┘
-                   Redis queue/events
-                   S3/R2 assets
+app/
+  api/                 FastAPI assembly, routes, DTOs, legacy in-process path
+  application/         use cases and application DTOs
+  domain/              pure rules: jobs, credits, publishing, budgets, entities
+  ports/               protocols for LLM, search, images, storage, queue,
+                       events, payments, publishers, credentials, clock, IDs
+  adapters/            OpenAI, Tavily, Gemini, S3/local, Redis, Postgres events,
+                       Razorpay, Dev.to/Hashnode/Medium/LinkedIn, KMS
+  repositories/        SQL/query ownership and UnitOfWork
+  services/            orchestration, auth/session, credentials, quality,
+                       moderation, publishing, evals, usage, storage facade
+  nodes/               LangGraph nodes: router, researcher, planner, writer,
+                       editor, reducer (merge/images/SEO), outline, react
+  graph/               workflow wiring and checkpointer selection
+  prompts/             versioned prompt registry and style guide
+  observability/       tracing, metrics, Sentry, /metrics, worker wrapper
+  routers/             feature HTTP routers (auth, payment, admin, support,
+                       publishing/*)
+  schemas/             Pydantic/SQLModel request, response, and DB models
+  container.py         composition root
+workers/               Arq generation/publishing worker + reaper/crons
+alembic/               migrations 0001–0014
+evals/                 golden set, offline fakes, baseline, CLI
+tests/                 unit, integration, security, chaos, E2E, snapshots
+infra/                 Prometheus/Grafana/OTel compose + validated Terraform
+scripts/               seed, reconcile, migrations, DR drills, load profiles
 ```
 
 ### Dependency rule
 
 ```text
-api / workers  →  application use cases  →  domain
-                          ↓
-                        ports
-                          ↑
-                      adapters (OpenAI, S3, Razorpay, publishers)
+api / workers → application use cases → domain
+                       ↓
+                     ports
+                       ↑
+                 adapters (SDK details)
 ```
 
-- **Domain** has no FastAPI, SQLAlchemy, OpenAI, Razorpay, or HTTP imports.
-- **Application** use cases depend on ports, not adapters.
-- **Adapters** implement ports and contain SDK-specific code.
-- **Repositories** own query construction. Application services and routers ask repositories for aggregates instead of composing SQL.
-- **API/workers** are thin entry points.
-- `app/container.py` is the composition root; it is the only place that constructs concrete adapters.
+- `domain` has no FastAPI, SQLAlchemy, LLM SDK, payment, or HTTP imports.
+- `application` depends on ports and repositories, not concrete adapters.
+- `adapters` implement ports and contain SDK-specific code.
+- `repositories` own queries; routers and services do not compose SQL.
+- `app/container.py` constructs concrete adapters and injects them.
+- `lint-imports` enforces the bounded-context and dependency rules in CI.
 
-### Week 10–11 enforcement
+## Data and persistence
 
-The rule is executable, not just documentation:
-
-- `lint-imports` runs in CI and locally through `make architecture`.
-- `app.domain` may not import FastAPI, SQLAlchemy, SQLModel, LangChain, OpenAI, Google, Razorpay, boto3, HTTPX, or infrastructure modules.
-- `app.ports` may not import adapters, services, repositories, routers, the database, or the container.
-- `app.repositories` may not import routers, services, adapters, or the container.
-
-Repository, use-case, and unit-of-work conventions:
-
-- One repository module per aggregate under `app/repositories/`.
-- `UnitOfWork` owns a session, exposes repositories, and provides `commit`/`rollback`.
-- Routers no longer compose SQL; they call use cases, repositories, or application services.
-- Application use cases own workflow steps and are one class per file.
-- Transactional services keep commit/rollback orchestration while delegating reads and writes to repositories.
-- Time is always UTC and timezone-aware in Python. `app.utils.time.utcnow()` is
-  the only clock helper; `UTCDateTime` stores naive UTC for SQLite/Postgres
-  compatibility and re-attaches UTC on read.
-
-### Module map after Week 11
-
-```text
-app/
-  domain/          # Job, CreditLedger, Publication, value objects, credit policy
-  ports/           # LLM, Search, ImageGenerator, Storage, Queue, EventBus,
-                   # PaymentGateway, Publisher, CredentialStore, Clock, IdGenerator
-  adapters/        # OpenAI, Tavily, Gemini, S3/local, Redis, Postgres events,
-                   # Razorpay, publishers, LinkedIn, KMS store
-  application/     # use cases and application DTOs
-    use_cases/     # generate, cancel, status, draft, share, publish, payments,
-                   # profile, admin stats
-  modules/         # bounded-context facades: identity, billing, generation,
-                   # publishing, admin
-  repositories/    # users, blogs, jobs, credits, assets, publications,
-                   # payments, sessions, credentials, audit, OTP, UnitOfWork
-  services/        # transaction orchestration and compatibility services
-  nodes/           # thin graph nodes with injected ports
-    writer.py      # sequential writer with previous/next context
-    editor.py      # quality, citations, duplication, budgets
-    reducer/       # MergeContent, DecideImages, GenerateImage, FinalizeSeo
-  graph/           # LangGraph wiring, Postgres checkpointer, thread config
-  prompts/         # registry + versions/v1/*.md + style guide
-  domain/budgets.py # token and cost budgets
-  schemas/node_io.py # explicit node input/output schemas
-  schemas/quality.py # quality, citation, editor DTOs
-  schemas/evals.py # golden-set, judge, and eval DTOs
-  services/quality_service.py # deterministic checks and repairs
-  services/citation_service.py # stable IDs and citation helpers
-  services/eval_service.py # eval harness and regression gates
-  services/judge_service.py # factuality/grounding rubric
-  services/usage_service.py # usage/cost persistence
-  services/publication_service.py # outbox attempts, retries, token refresh
-  services/publishing_content.py # CDN/signed asset URLs for publishing
-  domain/publishing.py # content versions, idempotency, retry backoff
-  domain/publishing_renderers.py # per-platform payload renderers
-  services/moderation_service.py # moderation/PII/originality gate helpers
-  observability/
-    logging context and JSON/redaction in services/logging_service.py
-    tracing.py   # OTLP exporter, instrumentation, queue propagation
-    sentry.py    # optional error reporting and PII scrubbing
-    metrics.py   # Prometheus counters/histograms/gauges
-    router.py    # /metrics
-    jobs.py      # worker trace/log/metrics wrapper
-  adapters/url_checker.py # HTTP liveness checker
-  adapters/openai_moderation.py # provider moderation adapter
-  evals/ # golden set, offline fakes, baseline, CLI
-  api/             # FastAPI assembly and HTTP adapters
-    app.py         # create_app, middleware, lifespan
-    routes/        # jobs, blogs, assets
-    dto.py         # HTTP request/response models
-  routers/         # feature routers: auth, payment, admin, support
-    publishing/    # one module per external platform + status/retry
-  container.py     # composition root
-```
-
-The `app/api.py` module became an `app/api/` package with a lifespan-managed
-application. The reducer became a package of single-responsibility nodes. The
-publishing router became one module per platform. The old public import paths
-in tests are preserved through thin compatibility shims where useful.
-
-### Graph reliability
-
-- `app/graph/checkpoint.py` selects `AsyncPostgresSaver` for Postgres and
-  `InMemorySaver` for SQLite/tests, and exposes `thread_config(job_id)`.
-- `run_workflow(..., resume=True)` resumes from the latest checkpoint;
-  `approval=...` resumes an `interrupt()` with `Command(resume=...)`.
-- `RetryPolicy` and per-node timeouts are attached in `create_workflow`.
-- `FallbackLLM` tries the secondary model for plain and structured calls.
-- `app/domain/budgets.py` enforces per-node and per-job token/cost limits.
-- `app/prompts/registry.py` loads versioned prompt files; prompt/schema drift
-  is covered by tests.
-- `docs/graph.md` is generated from the compiled graph.
-
-### Content quality
-
-- `app/nodes/writer.py` writes sections in order so each writer sees the
-  previous ending and next goal.
-- `app/nodes/editor.py` repairs failing sections, enforces ±15% word budgets,
-  appends missing bullets, removes duplicate sentences, checks intro/conclusion
-  structure, and audits citations.
-- `app/services/quality_service.py` contains deterministic checks; the editor
-  uses the LLM only for section repairs and claim mapping.
-- `app/services/citation_service.py` builds stable URL-derived evidence IDs.
-  `app/adapters/url_checker.py` checks cited URLs with HEAD/GET and a short
-  timeout; the container injects it into the editor.
-- `app/services/quality_service.py` also builds JSON-LD `Article` markup.
-- `Blog.slug`, `Blog.seo_json`, and `Blog.quality_json` persist the result.
-- `PublishPost` applies the citation, originality, moderation, and PII gates.
-- `usage_events` records provider/model/operation/plan/tokens/images/cost/variant.
-- `eval_runs` stores golden-set metrics and judge scores.
-- `evals/run_eval.py --fake --check` is the CI regression gate.
-
-### Publishing
-
-- `app/ports/publishers.py` defines `publish`, `validate`, and `refresh`.
-- `app/adapters/publishers.py` contains one adapter per platform.
-- `publications` stores one durable intent per `(job, platform, content
-  version)` with a unique idempotency key.
-- `PublicationService` owns attempt/retry/dead-letter transitions and token
-  refresh.
-- `workers/publishing_worker.py` processes queued, scheduled, and due retry
-  rows; a cron refreshes expiring LinkedIn tokens.
-- Claims are atomic. A `publishing` row whose lock is older than 15 minutes is
-  treated as a crashed attempt and re-enqueued.
-- `prepare_content` prefers CDN URLs and marks published assets public; without
-  a CDN it uses 7-day signed URLs.
-- `GET /publish/status/{job_id}` and
-  `POST /publish/publications/{id}/retry` expose status and recovery.
-
-### Observability
-
-- `app/services/logging_service.py` owns contextvars, the JSON formatter, and
-  the shared redactor.
-- `app/observability/tracing.py` configures OTLP/HTTP when
-  `OTEL_EXPORTER_OTLP_ENDPOINT` is set and propagates W3C context through Arq
-  job arguments.
-- `app/observability/metrics.py` defines the Prometheus series; `/metrics`
-  serves them and can require `METRICS_TOKEN`.
-- `/readyz` checks Postgres, Alembic revision, Redis/Arq, and storage.
-- `docs/slo.md`, `infra/prometheus/alerts.yml`, and
-  `infra/grafana/dashboards/authograph-overview.json` define and visualize the
-  SLOs.
-- Terraform in `infra/terraform/` provisions RDS PITR, versioned S3, ECS
-  circuit-breaker rollback, and CloudWatch alarms.
-
-## Request flow (current)
-
-```text
-Browser → POST /api/v1/generate
-  → auth + credits check
-  → insert Blog row (queued), debit credit
-  → asyncio.create_task
-  → LangGraph: router → research? → plan → workers → merge → images → SEO
-  → persist thoughts/draft/final
-  → SSE queue → browser
-```
-
-## Request flow (target)
-
-```text
-Browser → POST /api/v1/jobs (Idempotency-Key)
-  → insert Job (queued) + credit hold
-  → enqueue in Redis
-  → 202 + job_id
-
-Worker → dequeue → LangGraph with Postgres checkpointer
-  → append job_events
-  → write assets to S3/R2
-  → capture credit on success
-
-Browser → GET /api/v1/jobs/{id}/events?after=<seq>
-  → SSE gateway reads the shared event log
-```
-
-## Data stores
-
-| Store | Owns |
+| Table group | Purpose |
 |---|---|
-| Postgres | users, sessions, jobs, job_events, blog content metadata, credit ledger, publications, payment events, audits |
-| Redis | queue, rate limits, short-lived locks, event fan-out |
-| S3/R2 | Markdown, images, public/private assets (versioned) |
-| CDN | public assets and the frontend |
-| Prometheus/Grafana | metrics, SLO dashboards, alerts |
-| OTLP/Jaeger/Sentry | traces and exceptions |
+| `user`, `sessions`, `integration_credentials`, `audit_log` | identity, cookie sessions, encrypted provider credentials, audit trail |
+| `otp` | hashed OTPs, send/attempt counters, lockout |
+| `jobs`, `job_events` | durable job state, retries/timeouts, append-only progress log |
+| `blog`, `assets` | content metadata, quality/SEO JSON, ownership, object keys |
+| `credit_ledger`, `credit_holds` | immutable credit accounting |
+| `payment_orders`, `payment_events`, `transactions` | server-authoritative payments and replay protection |
+| `publications` | publishing outbox, attempts, idempotency, dead-letter state |
+| `usage_events`, `eval_runs` | cost accounting and golden-set evaluation results |
+| `feedback` | support/feedback intake |
+| LangGraph checkpoint tables | resumable graph state keyed by `job_id` |
 
-## Related documents
+## AI pipeline and quality
 
-- [`Review.md`](../Review.md) — full architecture and security review.
-- [`refactor.md`](../refactor.md) — week-by-week implementation plan.
-- [`docs/adr/`](adr/) — architecture decisions.
-- [`docs/runbooks/`](runbooks/) — operational procedures.
-- [`docs/security-findings.md`](security-findings.md) — finding tracker.
+- LangGraph orchestrates router → optional research → planner → sequential
+  writers → editor → merge → image strategy/generation → SEO/finalization.
+- `job_id` is the checkpoint thread ID; failed nodes resume from persisted state.
+- Nodes receive injected ports; retries, timeouts, fallback model, and token/cost
+  budgets are configured in the graph and domain budgets.
+- Prompts live in versioned Markdown files; prompt/schema alignment is tested.
+- Editor checks word budgets, bullet coverage, duplication, intro/conclusion
+  structure, citation coverage, and URL liveness.
+- Moderation/PII/originality checks run before publishing.
+- `evals/run_eval.py --fake --check` runs a 30-case golden set in CI with a
+  known-bad baseline guard.
+
+## Security model
+
+- Google ID tokens require audience, issuer, and `email_verified=true`.
+- Access tokens are short-lived; refresh tokens are rotating, hashed, and
+  server-revocable. Browser auth uses httpOnly/SameSite cookies, not localStorage.
+- Credentials are encrypted with a versioned Fernet key ring and fail closed.
+- Every blog/job/asset/publish route enforces owner/admin ownership.
+- Public rendering sanitizes Markdown HTML and sets a strict CSP.
+- Uploads are type/size checked and re-encoded.
+- Rate limits are user/IP-aware and route-scoped.
+- Payments are server-authoritative with replay-safe grants.
+- See [`final-security-review.md`](final-security-review.md) for S1–S24 evidence.
+
+## Observability
+
+- Structured JSON logs include `request_id`, `job_id`, `user_id`, `route`,
+  `status`, trace/span IDs, and redact credentials/PII.
+- OpenTelemetry traces propagate from API to Arq worker over W3C trace context;
+  httpx, Redis, SQLAlchemy, and botocore are instrumented.
+- Prometheus metrics cover HTTP latency, jobs, retries, queue depth/age, LLM
+  errors/429s, image/publish failures, payment mismatches, storage errors, cost,
+  and SSE lifecycle.
+- `docs/slo.md`, `infra/prometheus/alerts.yml`, and
+  `infra/grafana/dashboards/authograph-overview.json` define/visualize SLOs.
+- `/readyz` checks database, migration revision, Redis/queue, and storage.
+
+## Runtime and operations
+
+- Docker image runs Gunicorn/Uvicorn as a non-root user with healthcheck.
+- Compose runs Postgres, Redis, one-shot migration, API, and worker.
+- Migrations are a release step, never an app-startup upgrade for Postgres.
+- Local DR drills: Postgres logical restore (`scripts/dr/`) and S3 version
+  restore; RTO/RPO documented in [`dr.md`](dr.md).
+- Terraform under `infra/terraform/` is validated infrastructure-as-code for a
+  production AWS topology; it is not required to run the portfolio application
+  locally.
+
+## Verification
+
+- 300+ automated tests across unit, integration, security/OWASP, chaos, and
+  an end-to-end API/worker flow (`tests/e2e/test_full_portfolio_flow.py`).
+- CI gates: Ruff, mypy, import-linter, Bandit, Gitleaks, pip-audit, Alembic
+  drift check, pytest, frontend production build, Docker build + runtime smoke,
+  Terraform validate, Prometheus rule tests, and offline evals.
+- Local load profile: 10/50/100 concurrent users against health endpoints;
+  generation load harness is in `scripts/load/`.
