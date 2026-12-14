@@ -33,14 +33,36 @@ def _read_blog_content(db_blog: Blog) -> str:
     return content
 
 
-def _absolute_asset_urls(content: str, backend_url: str) -> str:
+_ASSET_PATH_RE = re.compile(
+    r"/api/v1/assets/([A-Za-z0-9._-]+)/([^)\s\"']+)"
+)
+
+
+def _absolute_asset_urls(
+    content: str,
+    backend_url: str,
+    db_blog: Blog,
+) -> str:
     backend_url = backend_url.rstrip("/")
-    content = content.replace("](/api/v1/assets/", f"]({backend_url}/api/v1/assets/")
-    content = content.replace(
-        'src="/api/v1/assets/',
-        f'src="{backend_url}/api/v1/assets/',
-    )
-    return content
+
+    def replace(match: re.Match) -> str:
+        job_id, raw_filename = match.group(1), match.group(2)
+        filename = raw_filename.split("?", 1)[0]
+        try:
+            signed = storage_service.signed_asset_url(
+                db_blog.user_id,
+                job_id,
+                filename,
+                expires_seconds=7 * 24 * 60 * 60,
+            )
+        except ValueError:
+            signed = None
+        if signed:
+            return signed if signed.startswith("http") else f"{backend_url}{signed}"
+        return f"{backend_url}{match.group(0)}"
+
+    return _ASSET_PATH_RE.sub(replace, content)
+
 
 @router.get("/linkedin/teaser/{job_id}")
 @limiter.limit("10/minute")
@@ -144,7 +166,7 @@ async def publish_to_devto(
 
     scribe_flow_url = settings.share_url(job_id)
     backend_url = settings.public_api_url
-    content = _absolute_asset_urls(content, backend_url)
+    content = _absolute_asset_urls(content, backend_url, db_blog)
 
     raw_tags = [t.strip() for t in (db_blog.keywords or "ai, automation").split(",")]
     clean_tags = []
@@ -223,7 +245,7 @@ async def publish_to_hashnode(
     scribe_flow_url = settings.share_url(job_id)
     backend_url = settings.public_api_url
 
-    content = _absolute_asset_urls(content, backend_url)
+    content = _absolute_asset_urls(content, backend_url, db_blog)
 
     # Find the first image for the cover image.
     cover_image_url = None
@@ -343,7 +365,7 @@ async def publish_to_medium(
 
     scribe_flow_url = settings.share_url(job_id)
     backend_url = settings.public_api_url
-    content = _absolute_asset_urls(content, backend_url)
+    content = _absolute_asset_urls(content, backend_url, db_blog)
 
     headers = {
         "Authorization": f"Bearer {credential.secret}",

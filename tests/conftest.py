@@ -40,6 +40,15 @@ def _reset_rate_limiter():
     limiter.reset()
 
 
+@pytest.fixture(autouse=True)
+def _reset_storage_adapter():
+    from app.services import storage_service
+
+    storage_service.reset_adapter()
+    yield
+    storage_service.reset_adapter()
+
+
 @pytest.fixture()
 def client():
     from app.api import app

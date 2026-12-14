@@ -9,7 +9,12 @@ from typing import Any, Dict, List, Optional
 import markdown
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
+from fastapi.responses import (
+    HTMLResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from slowapi import _rate_limit_exceeded_handler
@@ -33,7 +38,7 @@ from .rate_limit import limiter
 from .routers import admin, auth, payment, publish, support
 from .schemas.db_models import Blog, User
 from .schemas.events import JobEventOut
-from .services import generation_service, job_service, queue_service, storage_service
+from .services import asset_service, generation_service, job_service, queue_service, storage_service
 from .services.auth_service import create_stream_token, decode_stream_token
 from .services.content_safety import sanitize_html
 from .services.credit_service import InsufficientCredits
@@ -694,6 +699,12 @@ async def share_blog(
     db_blog.is_public = True
     db_blog.shared_at = datetime.utcnow()
     session.add(db_blog)
+    asset_service.set_visibility_for_job(
+        session,
+        db_blog.job_id,
+        "public",
+        commit=False,
+    )
     session.commit()
     return {"is_public": True, "share_url": settings.share_url(db_blog.job_id)}
 
@@ -706,6 +717,12 @@ async def unshare_blog(
     db_blog.is_public = False
     db_blog.shared_at = None
     session.add(db_blog)
+    asset_service.set_visibility_for_job(
+        session,
+        db_blog.job_id,
+        "private",
+        commit=False,
+    )
     session.commit()
     return {"is_public": False}
 
@@ -714,36 +731,82 @@ async def unshare_blog(
 async def get_blog_asset(
     job_id: str,
     filename: str,
+    expires: str | None = None,
+    signature: str | None = None,
     current_user: User | None = Depends(get_current_user_optional),
     session: Session = Depends(get_session),
 ):
     db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
     if not db_blog:
         raise HTTPException(status_code=404, detail="Asset not found.")
-    if not db_blog.is_public and (
-        not current_user
-        or (db_blog.user_id != current_user.id and not current_user.is_admin)
-    ):
+
+    signed_access = storage_service.verify_asset_signature(
+        job_id,
+        filename,
+        expires,
+        signature,
+    )
+    owner_access = bool(
+        current_user
+        and (db_blog.user_id == current_user.id or current_user.is_admin)
+    )
+    if not signed_access and not db_blog.is_public and not owner_access:
         raise HTTPException(status_code=404, detail="Asset not found.")
 
     try:
-        path = storage_service.image_path(db_blog.user_id, db_blog.job_id, filename)
+        key = storage_service.image_key(
+            db_blog.user_id,
+            db_blog.job_id,
+            filename,
+        )
+        content_type = storage_service.image_content_type(filename)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail="Asset not found.") from exc
-    if not path.exists():
+
+    asset = asset_service.get_asset(
+        session,
+        job_id,
+        filename,
+        kind="image",
+    )
+    cache_control = (
+        "public, max-age=86400"
+        if db_blog.is_public and not signed_access
+        else "private, max-age=3600"
+    )
+    headers = {
+        "Cache-Control": cache_control,
+        "Access-Control-Allow-Origin": "*",
+    }
+
+    if db_blog.is_public and (not asset or asset.visibility == "public"):
+        public_url = storage_service.public_asset_url(key)
+        if public_url:
+            return RedirectResponse(public_url, status_code=307, headers=headers)
+
+    external_url = storage_service.external_signed_asset_url(
+        db_blog.user_id,
+        job_id,
+        filename,
+    )
+    if external_url:
+        return RedirectResponse(external_url, status_code=307, headers=headers)
+
+    try:
+        data = storage_service.read_image_bytes(
+            db_blog.user_id,
+            job_id,
+            filename,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Asset not found.") from exc
+    if data is None:
         raise HTTPException(status_code=404, detail="Asset not found.")
 
-    return FileResponse(
-        path,
-        media_type=storage_service.image_content_type(filename),
-        headers={
-            "Cache-Control": (
-                "public, max-age=86400"
-                if db_blog.is_public
-                else "private, max-age=3600"
-            ),
-            "Access-Control-Allow-Origin": "*",
-        },
+    return Response(
+        content=data,
+        media_type=asset.content_type if asset else content_type,
+        headers=headers,
     )
 
 

@@ -57,6 +57,19 @@ class Settings(BaseSettings):
     public_api_url: str = "http://localhost:8000"
     cdn_base_url: str = ""
 
+    # Object storage (S3-compatible: AWS S3, Cloudflare R2, Supabase Storage)
+    use_object_storage: bool = False
+    s3_bucket: str | None = None
+    s3_endpoint_url: str | None = None
+    s3_region: str = "auto"
+    s3_access_key_id: str | None = None
+    s3_secret_access_key: str | None = None
+    s3_force_path_style: bool = False
+    storage_signed_url_seconds: int = 15 * 60
+    storage_dual_read: bool = True
+    asset_retention_days: int = 30
+    max_asset_bytes: int = 25 * 1024 * 1024
+
     # Auth / sessions
     google_client_id: str | None = None
     allowed_origins: str = "http://localhost:5173,http://localhost:3000"
@@ -179,6 +192,15 @@ class Settings(BaseSettings):
         for name in positive_job_settings:
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name.upper()} must be greater than zero")
+
+        if self.use_object_storage and not self.s3_bucket:
+            raise ValueError("S3_BUCKET is required when USE_OBJECT_STORAGE is enabled")
+        if self.storage_signed_url_seconds <= 0:
+            raise ValueError("STORAGE_SIGNED_URL_SECONDS must be greater than zero")
+        if self.asset_retention_days <= 0:
+            raise ValueError("ASSET_RETENTION_DAYS must be greater than zero")
+        if self.max_asset_bytes <= 0:
+            raise ValueError("MAX_ASSET_BYTES must be greater than zero")
         return self
 
     @property

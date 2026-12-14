@@ -7,7 +7,13 @@ from datetime import datetime, timedelta
 
 from app.adapters.events_postgres import event_store
 from app.database import get_session
-from app.services import audit_service, job_service, payment_service, queue_service
+from app.services import (
+    asset_service,
+    audit_service,
+    job_service,
+    payment_service,
+    queue_service,
+)
 from app.services.credit_service import reconcile_credits
 from app.services.logging_service import logger
 from app.settings import get_settings
@@ -69,6 +75,47 @@ async def prune_job_events(_ctx) -> int:
 def _run_credit_reconciliation() -> list[dict]:
     with next(get_session()) as session:
         return reconcile_credits(session) + payment_service.reconcile_payments(session)
+
+
+async def audit_assets_job(_ctx) -> int:
+    """Weekly report of orphaned assets and old failed/abandoned drafts."""
+    cutoff = datetime.utcnow() - timedelta(days=settings.asset_retention_days)
+
+    def _audit() -> tuple[int, int]:
+        from sqlmodel import select
+
+        from app.schemas.db_models import Blog
+
+        with next(get_session()) as session:
+            orphans = asset_service.orphaned_assets(session)
+            old_drafts = session.exec(
+                select(Blog).where(
+                    Blog.updated_at < cutoff,
+                    Blog.status.in_(["failed", "abandoned"]),
+                )
+            ).all()
+            return len(orphans), len(old_drafts)
+
+    orphan_count, old_draft_count = await asyncio.to_thread(_audit)
+    if orphan_count or old_draft_count:
+        logger.warning(
+            "Asset audit: %s orphaned asset(s), %s old failed/abandoned draft(s).",
+            orphan_count,
+            old_draft_count,
+        )
+        with next(get_session()) as session:
+            audit_service.record(
+                session,
+                actor_id=None,
+                action="assets.cleanup_candidates",
+                target_type="asset",
+                metadata={
+                    "orphaned_assets": orphan_count,
+                    "old_drafts": old_draft_count,
+                },
+                commit=True,
+            )
+    return orphan_count + old_draft_count
 
 
 async def reconcile_credits_job(_ctx) -> int:

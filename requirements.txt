@@ -11,12 +11,13 @@ uvicorn[standard]==0.40.0
 gunicorn==23.0.0
 python-multipart==0.0.21
 
-# Data
+# Data and object storage
 sqlmodel==0.0.34
 SQLAlchemy==2.0.45
 psycopg2-binary==2.9.10
 alembic==1.20.1
 arq==0.28.0
+boto3==1.44.23
 
 # Settings / validation
 pydantic==2.12.5

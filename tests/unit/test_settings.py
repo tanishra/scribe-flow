@@ -74,6 +74,15 @@ def test_production_rejects_wildcard_origins() -> None:
         Settings(**_production_kwargs(allowed_origins="*"))
 
 
+def test_object_storage_requires_a_bucket() -> None:
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            environment="test",
+            use_object_storage=True,
+        )
+
+
 def test_job_settings_must_be_positive() -> None:
     with pytest.raises(ValidationError):
         Settings(_env_file=None, environment="test", job_max_attempts=0)

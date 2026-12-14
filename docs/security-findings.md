@@ -34,3 +34,4 @@ Source: [`Review.md`](../Review.md) §8. Update the status and add a PR link as 
 | S26 | P1 | In-process jobs lost on restart; no idempotency | 6 | Fixed (Week 6) | Durable `jobs` table, Arq/Redis, idempotency keys, heartbeat, retries, reaper |
 | S27 | P1 | In-memory streams lost on restart; wrong-worker SSE | 7 | Fixed (Week 7) | Postgres `job_events`, cursor SSE, polling fallback, no `StreamManager` |
 | S28 | P1 | Mutable credits without an audit trail | 8 | Fixed (Week 8) | `credit_ledger`, per-job holds, idempotent grants/refunds, daily reconciliation |
+| S29 | P1 | Content tied to one server's local disk | 9 | Fixed (Week 9) | Storage port, S3/R2 adapter, assets, signed URLs, CDN, dual-read migration |
