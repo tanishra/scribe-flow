@@ -18,6 +18,17 @@ class EventPublisher(Protocol):
     ) -> None: ...
 
 
+class EventBus(EventPublisher, Protocol):
+    async def list_after(
+        self,
+        job_id: str,
+        after: int,
+        limit: int = 200,
+    ) -> list[Any]: ...
+
+    async def prune(self, before: Any) -> int: ...
+
+
 @dataclass(frozen=True)
 class EventContext:
     job_id: str

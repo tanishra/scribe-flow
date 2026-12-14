@@ -1,14 +1,19 @@
-"""Asset metadata persisted independently of the storage backend."""
+"""Asset metadata application service.
+
+All queries are delegated to ``AssetRepository``; this module keeps the
+transaction/commit semantics used by the storage facade and scripts.
+"""
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Optional
 
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from ..ports.storage import StoredObject
-from ..schemas.db_models import Asset, Blog
+from ..repositories.assets import AssetRepository
+from ..repositories.blogs import BlogRepository
+from ..schemas.db_models import Asset
 
 
 def record_asset(
@@ -22,32 +27,14 @@ def record_asset(
     visibility: str = "private",
     commit: bool = True,
 ) -> Asset:
-    asset = session.exec(
-        select(Asset).where(Asset.object_key == stored.key)
-    ).first()
-    if asset:
-        asset.user_id = user_id
-        asset.job_id = job_id
-        asset.kind = kind
-        asset.filename = filename
-        asset.content_type = stored.content_type
-        asset.size = stored.size
-        asset.checksum = stored.checksum
-        # Share visibility is controlled by the share/unshare endpoints.
-        asset.updated_at = datetime.utcnow()
-    else:
-        asset = Asset(
-            user_id=user_id,
-            job_id=job_id,
-            kind=kind,
-            filename=filename,
-            object_key=stored.key,
-            content_type=stored.content_type,
-            size=stored.size,
-            checksum=stored.checksum,
-            visibility=visibility,
-        )
-    session.add(asset)
+    asset = AssetRepository(session).upsert(
+        user_id=user_id,
+        job_id=job_id,
+        kind=kind,
+        filename=filename,
+        stored=stored,
+        visibility=visibility,
+    )
     if commit:
         session.commit()
         session.refresh(asset)
@@ -61,13 +48,7 @@ def get_asset(
     *,
     kind: Optional[str] = None,
 ) -> Asset | None:
-    statement = select(Asset).where(
-        Asset.job_id == job_id,
-        Asset.filename == filename,
-    )
-    if kind:
-        statement = statement.where(Asset.kind == kind)
-    return session.exec(statement).first()
+    return AssetRepository(session).get(job_id, filename, kind=kind)
 
 
 def list_assets(
@@ -77,12 +58,11 @@ def list_assets(
     user_id: Optional[int] = None,
     limit: int = 500,
 ) -> list[Asset]:
-    statement = select(Asset).order_by(Asset.created_at.desc()).limit(limit)
-    if job_id:
-        statement = statement.where(Asset.job_id == job_id)
-    if user_id:
-        statement = statement.where(Asset.user_id == user_id)
-    return list(session.exec(statement).all())
+    return AssetRepository(session).list(
+        job_id=job_id,
+        user_id=user_id,
+        limit=limit,
+    )
 
 
 def set_visibility_for_job(
@@ -92,28 +72,19 @@ def set_visibility_for_job(
     *,
     commit: bool = True,
 ) -> int:
-    assets = session.exec(select(Asset).where(Asset.job_id == job_id)).all()
-    now = datetime.utcnow()
-    for asset in assets:
-        asset.visibility = visibility
-        asset.updated_at = now
-        session.add(asset)
+    count = AssetRepository(session).set_visibility(job_id, visibility)
     if commit:
         session.commit()
-    return len(assets)
+    return count
 
 
 def delete_asset(session: Session, asset: Asset, *, commit: bool = True) -> None:
-    session.delete(asset)
+    AssetRepository(session).delete(asset)
     if commit:
         session.commit()
 
 
 def orphaned_assets(session: Session) -> list[Asset]:
     """Assets whose blog row no longer exists."""
-    job_ids = set(session.exec(select(Blog.job_id)).all())
-    return [
-        asset
-        for asset in session.exec(select(Asset)).all()
-        if asset.job_id not in job_ids
-    ]
+    live_job_ids = BlogRepository(session).job_ids()
+    return AssetRepository(session).list_orphaned(live_job_ids)

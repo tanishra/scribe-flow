@@ -8,9 +8,12 @@ from typing import Optional
 from uuid import uuid4
 
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from ..domain.jobs import JobStatus, ensure_transition, is_terminal
+from ..repositories.blogs import BlogRepository
+from ..repositories.jobs import JobRepository
+from ..repositories.users import UserRepository
 from ..schemas.db_models import Blog, Job, User
 from ..services.credit_service import (
     credit_service as credits,
@@ -56,14 +59,11 @@ def get_job(
     *,
     for_update: bool = False,
 ) -> Job | None:
-    statement = select(Job).where(Job.job_id == job_id)
-    if for_update:
-        statement = statement.with_for_update()
-    return session.exec(statement).first()
+    return JobRepository(session).get(job_id, for_update=for_update)
 
 
 def _get_blog(session: Session, job_id: str) -> Blog | None:
-    return session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+    return BlogRepository(session).get(job_id)
 
 
 def create_job(
@@ -79,12 +79,10 @@ def create_job(
     key = idempotency_key.strip() if idempotency_key else None
 
     if key:
-        existing = session.exec(
-            select(Job).where(
-                Job.user_id == user.id,
-                Job.idempotency_key == key,
-            )
-        ).first()
+        existing = JobRepository(session).find_by_idempotency(
+            user.id or 0,
+            key,
+        )
         if existing:
             return existing, False
 
@@ -127,20 +125,18 @@ def create_job(
     except IntegrityError:
         session.rollback()
         if key:
-            existing = session.exec(
-                select(Job).where(
-                    Job.user_id == user.id,
-                    Job.idempotency_key == key,
-                )
-            ).first()
+            existing = JobRepository(session).find_by_idempotency(
+                user.id or 0,
+                key,
+            )
             if existing:
-                managed_user = session.get(User, user.id)
+                managed_user = UserRepository(session).get(user.id or 0)
                 if managed_user:
                     session.refresh(managed_user)
                 return existing, False
         raise
 
-    managed_user = session.get(User, user.id)
+    managed_user = UserRepository(session).get(user.id or 0)
     if managed_user:
         session.refresh(managed_user)
     session.refresh(job)
@@ -407,9 +403,9 @@ def reap_stale(
     stale_after = stale_seconds or settings.job_stale_seconds
     actions: list[ReapAction] = []
 
-    running = session.exec(
-        select(Job).where(Job.status == JobStatus.RUNNING.value)
-    ).all()
+    running = JobRepository(session).list_by_status(
+        JobStatus.RUNNING.value
+    )
     for job in running:
         if job.cancel_requested_at is not None:
             cancel_job(session, job.job_id, "Cancellation was requested.")
@@ -480,12 +476,7 @@ def reap_stale(
     # Recover jobs that were committed but never made it into Redis, or whose
     # queue entry was lost. The recovery delay avoids racing the normal enqueue.
     recover_before = now - timedelta(seconds=settings.job_recovery_seconds)
-    queued = session.exec(
-        select(Job).where(
-            Job.status == JobStatus.QUEUED.value,
-            Job.updated_at <= recover_before,
-        )
-    ).all()
+    queued = JobRepository(session).list_queued_before(recover_before)
     for job in queued:
         if job.next_retry_at and job.next_retry_at > now:
             continue
@@ -514,11 +505,8 @@ def list_jobs(
     limit: int = 100,
     offset: int = 0,
 ) -> list[Job]:
-    statement = select(Job)
-    if status:
-        statement = statement.where(Job.status == status)
-    return list(
-        session.exec(
-            statement.order_by(Job.created_at.desc()).offset(offset).limit(limit)
-        ).all()
+    return JobRepository(session).list_all(
+        status=status,
+        limit=limit,
+        offset=offset,
     )

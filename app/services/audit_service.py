@@ -9,8 +9,9 @@ from __future__ import annotations
 import json
 from typing import Any, Optional
 
-from sqlmodel import Session, select
+from sqlmodel import Session
 
+from ..repositories.audit import AuditRepository
 from ..schemas.db_models import AuditLog
 
 
@@ -32,7 +33,7 @@ def record(
         target_id=str(target_id) if target_id is not None else None,
         metadata_json=json.dumps(metadata or {}, default=str, sort_keys=True),
     )
-    db.add(entry)
+    AuditRepository(db).add(entry)
     if commit:
         db.commit()
         db.refresh(entry)
@@ -40,11 +41,4 @@ def record(
 
 
 def list_entries(db: Session, limit: int = 100, offset: int = 0) -> list[AuditLog]:
-    return list(
-        db.exec(
-            select(AuditLog)
-            .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
-            .offset(offset)
-            .limit(limit)
-        ).all()
-    )
+    return AuditRepository(db).list_entries(limit=limit, offset=offset)

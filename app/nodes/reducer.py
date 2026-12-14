@@ -4,16 +4,21 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.types import Send
 
 from ..ports.events import emit_event
+from ..ports.ids import IdGenerator
+from ..ports.images import ImageGenerator
+from ..ports.llm import LLM
 from ..prompts.templates import DECIDE_IMAGES_SYSTEM
 from ..schemas.models import ImageSpec, SEOData, State
 from ..services import storage_service
-from ..services.image_service import generate_image_bytes
-from ..services.llm_service import get_llm
 from ..services.logging_service import logger
 
 
 class ImageWorkerNode:
     """Standalone worker for generating a single image in parallel."""
+
+    def __init__(self, image_generator: ImageGenerator):
+        self.image_generator = image_generator
+
     async def __call__(self, payload: dict) -> dict:
         spec = ImageSpec(**payload["spec"])
         user_id = int(payload.get("user_id") or 0)
@@ -35,7 +40,7 @@ class ImageWorkerNode:
 
         if not exists:
             try:
-                img_bytes = await generate_image_bytes(spec.prompt)
+                img_bytes = await self.image_generator.generate(spec.prompt)
                 key = storage_service.write_image_bytes(
                     user_id, job_id, spec.filename, img_bytes
                 )
@@ -75,8 +80,9 @@ class ImageWorkerNode:
         }
 
 class ReducerNode:
-    def __init__(self):
-        self.llm = get_llm()
+    def __init__(self, llm: LLM, ids: IdGenerator):
+        self.llm = llm
+        self.ids = ids
 
     async def merge_content(self, state: State) -> dict:
         logger.info("--- REDUCER: MERGING CONTENT START ---")
@@ -126,7 +132,7 @@ class ReducerNode:
             for decision in result.decisions:
                 mapping = decision.model_dump()
                 # Never trust the model with a filesystem name or path.
-                mapping["filename"] = storage_service.new_image_filename()
+                mapping["filename"] = f"{self.ids.new_id()}.png"
                 image_mappings.append(mapping)
             logger.info(f"AI decided on {len(image_mappings)} visual placements.")
             await emit_event(

@@ -193,3 +193,10 @@ class PostgresEventStore:
 
 
 event_store = PostgresEventStore()
+
+
+class PostgresEventBus(PostgresEventStore):
+    """Named adapter that satisfies the full event-bus port."""
+
+
+event_bus = PostgresEventBus()

@@ -1,5 +1,6 @@
 import asyncio
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from arq import Retry
@@ -7,9 +8,11 @@ from sqlmodel import select
 
 import app.api as api_module
 from app.database import get_session
+from app.ports.queue import QueueUnavailable
 from app.schemas.db_models import Blog, Job, User
 from app.services import generation_service, job_service
 from app.services.generation_service import GenerationOutput
+from tests.fakes import InMemoryEventBus
 from tests.helpers import auth_headers, create_user
 from workers import generation_worker, reaper
 
@@ -51,9 +54,12 @@ def test_durable_generate_returns_202_and_is_idempotent(client, monkeypatch) -> 
 
     monkeypatch.setattr(api_module.settings, "use_durable_jobs", True)
     monkeypatch.setattr(
-        api_module.queue_service,
-        "enqueue_generation_job",
-        fake_enqueue,
+        api_module,
+        "get_container",
+        lambda: SimpleNamespace(
+            queue=SimpleNamespace(enqueue_generation=fake_enqueue),
+            events=InMemoryEventBus(),
+        ),
     )
     headers = {**auth_headers(user), "Idempotency-Key": "durable-request-1"}
 
@@ -97,9 +103,12 @@ def test_durable_cancel_refunds_once(client, monkeypatch) -> None:
 
     monkeypatch.setattr(api_module.settings, "use_durable_jobs", True)
     monkeypatch.setattr(
-        api_module.queue_service,
-        "enqueue_generation_job",
-        fake_enqueue,
+        api_module,
+        "get_container",
+        lambda: SimpleNamespace(
+            queue=SimpleNamespace(enqueue_generation=fake_enqueue),
+            events=InMemoryEventBus(),
+        ),
     )
     created = client.post(
         "/api/v1/generate",
@@ -143,13 +152,16 @@ def test_jobs_alias_and_queue_failure(client, monkeypatch) -> None:
     user = create_user(credits_left=3)
 
     async def unavailable(job_id, attempt=0, defer_seconds=None):
-        raise api_module.queue_service.QueueUnavailable("down")
+        raise QueueUnavailable("down")
 
     monkeypatch.setattr(api_module.settings, "use_durable_jobs", True)
     monkeypatch.setattr(
-        api_module.queue_service,
-        "enqueue_generation_job",
-        unavailable,
+        api_module,
+        "get_container",
+        lambda: SimpleNamespace(
+            queue=SimpleNamespace(enqueue_generation=unavailable),
+            events=InMemoryEventBus(),
+        ),
     )
 
     response = client.post(
@@ -284,7 +296,14 @@ async def test_reaper_requeues_stale_job(monkeypatch) -> None:
         enqueued.append((job_id, defer_seconds))
         return True
 
-    monkeypatch.setattr(reaper.queue_service, "enqueue_recovery_job", fake_enqueue)
+    monkeypatch.setattr(
+        reaper,
+        "get_container",
+        lambda: SimpleNamespace(
+            queue=SimpleNamespace(enqueue_recovery=fake_enqueue),
+            events=InMemoryEventBus(),
+        ),
+    )
 
     actions = await reaper.reap_once()
 
@@ -308,7 +327,14 @@ async def test_reaper_times_out_stuck_job(monkeypatch) -> None:
     async def fake_enqueue(*args, **kwargs):
         return True
 
-    monkeypatch.setattr(reaper.queue_service, "enqueue_recovery_job", fake_enqueue)
+    monkeypatch.setattr(
+        reaper,
+        "get_container",
+        lambda: SimpleNamespace(
+            queue=SimpleNamespace(enqueue_recovery=fake_enqueue),
+            events=InMemoryEventBus(),
+        ),
+    )
 
     await reaper.reap_once()
 
@@ -334,7 +360,14 @@ async def test_reaper_fails_after_max_attempts(monkeypatch) -> None:
     async def fake_enqueue(*args, **kwargs):
         return True
 
-    monkeypatch.setattr(reaper.queue_service, "enqueue_recovery_job", fake_enqueue)
+    monkeypatch.setattr(
+        reaper,
+        "get_container",
+        lambda: SimpleNamespace(
+            queue=SimpleNamespace(enqueue_recovery=fake_enqueue),
+            events=InMemoryEventBus(),
+        ),
+    )
 
     await reaper.reap_once()
 
@@ -358,7 +391,14 @@ async def test_reaper_recovers_a_lost_queued_job(monkeypatch) -> None:
         enqueued.append(job_id)
         return True
 
-    monkeypatch.setattr(reaper.queue_service, "enqueue_recovery_job", fake_enqueue)
+    monkeypatch.setattr(
+        reaper,
+        "get_container",
+        lambda: SimpleNamespace(
+            queue=SimpleNamespace(enqueue_recovery=fake_enqueue),
+            events=InMemoryEventBus(),
+        ),
+    )
 
     actions = await reaper.reap_once()
 

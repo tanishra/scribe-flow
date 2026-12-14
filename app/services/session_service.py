@@ -9,8 +9,9 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import Request, Response
-from sqlmodel import Session, select
+from sqlmodel import Session
 
+from ..repositories.sessions import SessionRepository
 from ..schemas.db_models import AuthSession
 from ..settings import get_settings
 from .auth_service import create_access_token
@@ -61,11 +62,9 @@ def create_session(
 def get_active_by_refresh_token(db: Session, token: str | None) -> AuthSession | None:
     if not token:
         return None
-    auth_session = db.exec(
-        select(AuthSession).where(
-            AuthSession.refresh_token_hash == hash_refresh_token(token)
-        )
-    ).first()
+    auth_session = SessionRepository(db).get_by_refresh_hash(
+        hash_refresh_token(token)
+    )
     if not auth_session:
         return None
     if auth_session.revoked_at is not None:
@@ -80,7 +79,7 @@ def get_session_for_user(
     session_id: str,
     user_id: int,
 ) -> AuthSession | None:
-    auth_session = db.get(AuthSession, session_id)
+    auth_session = SessionRepository(db).get(session_id)
     if not auth_session or auth_session.user_id != user_id:
         return None
     return auth_session
@@ -121,12 +120,7 @@ def revoke_session(db: Session, auth_session: AuthSession) -> None:
 
 def revoke_all_for_user(db: Session, user_id: int, *, commit: bool = True) -> int:
     now = datetime.utcnow()
-    sessions = db.exec(
-        select(AuthSession).where(
-            AuthSession.user_id == user_id,
-            AuthSession.revoked_at.is_(None),
-        )
-    ).all()
+    sessions = SessionRepository(db).list_revocable_for_user(user_id)
     for auth_session in sessions:
         auth_session.revoked_at = now
         db.add(auth_session)
@@ -144,17 +138,9 @@ def revoke_for_user(db: Session, user_id: int, session_id: str) -> bool:
 
 
 def list_active_for_user(db: Session, user_id: int) -> list[AuthSession]:
-    now = datetime.utcnow()
-    return list(
-        db.exec(
-            select(AuthSession)
-            .where(
-                AuthSession.user_id == user_id,
-                AuthSession.revoked_at.is_(None),
-                AuthSession.expires_at > now,
-            )
-            .order_by(AuthSession.last_used_at.desc())
-        ).all()
+    return SessionRepository(db).list_active_for_user(
+        user_id,
+        now=datetime.utcnow(),
     )
 
 

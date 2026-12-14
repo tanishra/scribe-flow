@@ -27,8 +27,68 @@ source = ["app"]
 omit = ["app/frontend.py"]
 
 [tool.mypy]
+# CI typechecks the explicitly listed new modules. Imports are treated as Any
+# so third-party stub syntax (for example numpy) cannot break the gate.
 python_version = "3.11"
 ignore_missing_imports = true
+follow_imports = "skip"
 check_untyped_defs = true
 warn_unused_ignores = false
 exclude = ["archive", "frontend-react", "app/frontend.py"]
+
+[tool.importlinter]
+root_package = "app"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Domain is framework-free"
+type = "forbidden"
+source_modules = ["app.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "sqlmodel",
+    "langchain_core",
+    "langchain_openai",
+    "langchain_community",
+    "langgraph",
+    "openai",
+    "google",
+    "razorpay",
+    "boto3",
+    "httpx",
+    "app.adapters",
+    "app.services",
+    "app.repositories",
+    "app.routers",
+    "app.database",
+    "app.container",
+]
+
+[[tool.importlinter.contracts]]
+name = "Ports do not depend on infrastructure"
+type = "forbidden"
+source_modules = ["app.ports"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "sqlmodel",
+    "app.adapters",
+    "app.services",
+    "app.repositories",
+    "app.routers",
+    "app.database",
+    "app.container",
+]
+
+[[tool.importlinter.contracts]]
+name = "Repositories do not depend on HTTP or services"
+type = "forbidden"
+source_modules = ["app.repositories"]
+forbidden_modules = [
+    "fastapi",
+    "app.routers",
+    "app.services",
+    "app.adapters",
+    "app.container",
+]

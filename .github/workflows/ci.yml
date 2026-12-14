@@ -71,6 +71,9 @@ jobs:
       - name: Lint
         run: ruff check app tests scripts
 
+      - name: Architecture
+        run: lint-imports
+
       - name: Typecheck new modules
         run: mypy app/settings.py app/middleware.py app/health.py
 

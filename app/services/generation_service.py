@@ -6,13 +6,14 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
-from sqlmodel import Session, select
+from sqlmodel import Session
 
-from ..adapters.events_postgres import event_store
+from ..container import Container, get_container
 from ..database import get_session
 from ..domain.jobs import JobCancelled
 from ..main import run_workflow
 from ..ports.events import bind_events, reset_events
+from ..repositories.blogs import BlogRepository
 from ..schemas.db_models import Blog
 from ..services import storage_service
 
@@ -47,18 +48,21 @@ async def execute_generation(
     user_id: int,
     *,
     should_cancel: Optional[CancelCheck] = None,
+    container: Container | None = None,
 ) -> GenerationOutput:
     """Run the graph under an event-log context and return the final state."""
     if should_cancel and should_cancel():
         raise GenerationCancelled()
 
-    token = bind_events(job_id, event_store, should_cancel=should_cancel)
+    resolved = container or get_container()
+    token = bind_events(job_id, resolved.events, should_cancel=should_cancel)
     try:
         final_state = await run_workflow(
             topic,
             tone=tone,
             user_id=user_id,
             job_id=job_id,
+            container=resolved,
         )
     finally:
         reset_events(token)
@@ -73,7 +77,7 @@ async def execute_generation(
 
     if not output.plan and not output.final:
         with next(get_session()) as session:
-            blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+            blog = BlogRepository(session).get(job_id)
             if blog and blog.status == "completed":
                 return output
         raise RuntimeError("Workflow finished but returned no output.")
@@ -89,7 +93,7 @@ def finalize_blog_result(
     commit: bool = True,
 ) -> Blog | None:
     """Persist a completed result. Never overwrite a cancelled blog."""
-    blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+    blog = BlogRepository(session).get(job_id)
     if not blog:
         return None
     if blog.status in {"abandoned", "failed"}:
