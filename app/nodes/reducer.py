@@ -3,6 +3,7 @@ import json
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.types import Send
 
+from ..ports.events import emit_event
 from ..prompts.templates import DECIDE_IMAGES_SYSTEM
 from ..schemas.models import ImageSpec, SEOData, State
 from ..services import storage_service
@@ -19,6 +20,14 @@ class ImageWorkerNode:
         job_id = str(payload.get("job_id") or "")
 
         logger.info(f"--- IMAGE WORKER START: {spec.filename} ---")
+        await emit_event(
+            "stage_started",
+            {
+                "stage": "image",
+                "filename": spec.filename,
+                "message": f"Generating image: {spec.alt}",
+            },
+        )
 
         out_path = storage_service.image_path(user_id, job_id, spec.filename)
         replacement_md = ""
@@ -51,6 +60,16 @@ class ImageWorkerNode:
             )
             success = True
 
+        await emit_event(
+            "thought",
+            {
+                "message": (
+                    f"Image generated: {spec.alt}"
+                    if success
+                    else f"Image generation failed: {spec.alt}"
+                )
+            },
+        )
         return {
             "image_results": [(spec.placeholder, replacement_md, success, payload.get("task_id"))]
         }
@@ -61,15 +80,33 @@ class ReducerNode:
 
     async def merge_content(self, state: State) -> dict:
         logger.info("--- REDUCER: MERGING CONTENT START ---")
+        await emit_event(
+            "stage_started",
+            {
+                "stage": "merge",
+                "message": "Merging all drafted sections into a unified draft...",
+            },
+        )
         plan = state["plan"]
         ordered_sections = [md for _, md in sorted(state["sections"], key=lambda x: x[0])]
         logger.info(f"Merging {len(ordered_sections)} sections into final blog.")
         body = "\n\n".join(ordered_sections).strip()
         merged_md = f"# {plan.blog_title}\n\n{body}\n"
+        await emit_event(
+            "content_updated",
+            {"stage": "merge", "content": merged_md},
+        )
         return {"merged_md": merged_md}
 
     async def decide_images(self, state: State) -> dict:
         logger.info("--- REDUCER: DECIDING IMAGES START (Optimized) ---")
+        await emit_event(
+            "stage_started",
+            {
+                "stage": "images",
+                "message": "Visual Strategist is deciding on image placements...",
+            },
+        )
         plan = state["plan"]
         
         tasks_summary = [{"id": t.id, "title": t.title, "goal": t.goal} for t in plan.tasks]
@@ -92,6 +129,20 @@ class ReducerNode:
                 mapping["filename"] = storage_service.new_image_filename()
                 image_mappings.append(mapping)
             logger.info(f"AI decided on {len(image_mappings)} visual placements.")
+            await emit_event(
+                "image_planned",
+                {
+                    "images": [
+                        {
+                            "filename": image["filename"],
+                            "alt": image.get("alt"),
+                            "caption": image.get("caption"),
+                            "task_id": image.get("task_id"),
+                        }
+                        for image in image_mappings
+                    ]
+                },
+            )
 
             return {"image_specs": image_mappings}
         except Exception as e:
@@ -123,6 +174,13 @@ class ReducerNode:
     async def finalize_blog(self, state: State) -> dict:
         """Collects results, places images, and generates SEO data."""
         logger.info("--- REDUCER: FINALIZING BLOG START ---")
+        await emit_event(
+            "stage_started",
+            {
+                "stage": "finalize",
+                "message": "Finalizing blog, integrating images, and optimizing SEO...",
+            },
+        )
         plan = state["plan"]
         sections_map = {task_id: content for task_id, content in state["sections"]}
         image_results = state.get("image_results", [])
@@ -167,4 +225,13 @@ class ReducerNode:
             logger.error(f"Failed to write final blog file: {e}")
             raise
 
+        await emit_event(
+            "content_updated",
+            {"stage": "final", "content": final_md},
+        )
+        await emit_event("seo_ready", seo_data)
+        await emit_event(
+            "thought",
+            {"message": "Blog completely finished with all visuals integrated!"},
+        )
         return {"final": final_md, "seo": seo_data}

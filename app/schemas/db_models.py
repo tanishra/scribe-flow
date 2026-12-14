@@ -117,8 +117,28 @@ class Job(SQLModel, table=True):
     next_retry_at: Optional[datetime] = Field(default=None)
     error: Optional[str] = Field(default=None)
     credit_refunded: bool = Field(default=False)
+    cancel_requested_at: Optional[datetime] = Field(default=None)
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class JobEvent(SQLModel, table=True):
+    """Append-only progress log used by polling and resumable SSE."""
+
+    __tablename__ = "job_events"
+    __table_args__ = (
+        UniqueConstraint("job_id", "seq", name="uq_job_events_job_id_seq"),
+        Index("ix_job_events_job_id_seq", "job_id", "seq"),
+        Index("ix_job_events_created_at", "created_at"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    # No FK so legacy in-process jobs can log events before a Job row exists.
+    job_id: str
+    seq: int
+    type: str
+    payload_json: str = Field(default="{}")
+    created_at: datetime = Field(default_factory=datetime.utcnow)
 
 
 class Blog(SQLModel, table=True):

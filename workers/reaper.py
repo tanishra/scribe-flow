@@ -2,9 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
+from datetime import datetime, timedelta
+
+from app.adapters.events_postgres import event_store
 from app.database import get_session
 from app.services import job_service, queue_service
 from app.services.logging_service import logger
+from app.settings import get_settings
+
+settings = get_settings()
 
 
 async def reap_once() -> list[job_service.ReapAction]:
@@ -12,6 +19,22 @@ async def reap_once() -> list[job_service.ReapAction]:
         actions = job_service.reap_stale(session)
 
     for action in actions:
+        if action.terminal_event_type:
+            try:
+                await event_store.publish(
+                    action.job_id,
+                    action.terminal_event_type,
+                    action.terminal_payload or {},
+                )
+            except Exception as exc:
+                logger.error(
+                    "Reaper could not publish %s for job %s: %s",
+                    action.terminal_event_type,
+                    action.job_id,
+                    exc,
+                )
+            continue
+
         try:
             await queue_service.enqueue_recovery_job(
                 action.job_id,
@@ -33,3 +56,10 @@ async def reap_jobs(_ctx) -> int:
     if actions:
         logger.info("Reaper completed with %s action(s).", len(actions))
     return len(actions)
+
+
+async def prune_job_events(_ctx) -> int:
+    """Delete events older than the configured retention window."""
+    cutoff = datetime.utcnow() - timedelta(days=settings.job_event_retention_days)
+    deleted = await asyncio.to_thread(event_store.prune_sync, cutoff)
+    return deleted

@@ -1,5 +1,6 @@
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from ..ports.events import emit_event
 from ..prompts.templates import WORKER_PROMPT
 from ..schemas.models import EvidenceItem, Plan, Task
 from ..services.llm_service import get_llm
@@ -19,6 +20,15 @@ class WorkerNode:
 
         logger.info(f"--- WORKER NODE START (Task ID: {task.id}) ---")
         logger.info(f"Writing section: '{task.title}' for topic: {topic}")
+        await emit_event(
+            "stage_started",
+            {
+                "stage": "writing",
+                "task_id": task.id,
+                "title": task.title,
+                "message": f"Writer is drafting: {task.title}",
+            },
+        )
 
         bullets_text = "- " + "- ".join(task.bullets)
 
@@ -57,6 +67,15 @@ class WorkerNode:
             )
             section_md = res.content.strip()
             logger.info(f"Successfully wrote section: '{task.title}' ({len(section_md)} chars)")
+            await emit_event(
+                "section_completed",
+                {
+                    "task_id": task.id,
+                    "title": task.title,
+                    "characters": len(section_md),
+                    "message": f"Section completed: {task.title}",
+                },
+            )
         except Exception as e:
             logger.error(f"Worker failed for section '{task.title}': {e}")
             raise

@@ -4,22 +4,20 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Optional
+from typing import Any, Callable, Optional
 
 from sqlmodel import Session, select
 
+from ..adapters.events_postgres import event_store
 from ..database import get_session
-from ..main import stream_run
+from ..domain.jobs import JobCancelled
+from ..main import run_workflow
+from ..ports.events import bind_events, reset_events
 from ..schemas.db_models import Blog
 from ..services import storage_service
-from ..services.logging_service import logger
 
-EventPublisher = Callable[[str, Any], Awaitable[None]]
 CancelCheck = Callable[[], bool]
-
-
-class GenerationCancelled(Exception):
-    """Raised when a job should stop because it was cancelled."""
+GenerationCancelled = JobCancelled
 
 
 @dataclass
@@ -42,70 +40,36 @@ def _jsonable(value: Any) -> Any:
     return value
 
 
-def _persist_thoughts(job_id: str, thoughts: list[str]) -> None:
-    with next(get_session()) as session:
-        blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
-        if blog:
-            blog.thoughts_json = json.dumps(thoughts)
-            session.add(blog)
-            session.commit()
-
-
-def _persist_content(job_id: str, content: str) -> None:
-    with next(get_session()) as session:
-        blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
-        if blog:
-            blog.intermediate_content = content
-            session.add(blog)
-            session.commit()
-
-
 async def execute_generation(
     job_id: str,
     topic: str,
     tone: str,
     user_id: int,
     *,
-    publish: Optional[EventPublisher] = None,
     should_cancel: Optional[CancelCheck] = None,
 ) -> GenerationOutput:
-    """Run the graph, persist progress, and return the final state."""
-    output = GenerationOutput()
-
+    """Run the graph under an event-log context and return the final state."""
     if should_cancel and should_cancel():
         raise GenerationCancelled()
 
-    async for event_type, event_data in stream_run(
-        topic,
-        tone=tone,
-        user_id=user_id,
-        job_id=job_id,
-    ):
-        if should_cancel and should_cancel():
-            raise GenerationCancelled()
+    token = bind_events(job_id, event_store, should_cancel=should_cancel)
+    try:
+        final_state = await run_workflow(
+            topic,
+            tone=tone,
+            user_id=user_id,
+            job_id=job_id,
+        )
+    finally:
+        reset_events(token)
 
-        if publish:
-            try:
-                await publish(event_type, event_data)
-            except Exception as exc:
-                logger.warning("Event publish failed for job %s: %s", job_id, exc)
-
-        if event_type == "thought":
-            output.thoughts.append(str(event_data))
-            _persist_thoughts(job_id, output.thoughts)
-        elif event_type in {"plan", "evidence", "image_specs", "seo"}:
-            setattr(output, event_type, event_data)
-        elif event_type == "content":
-            output.final = str(event_data)
-            _persist_content(job_id, output.final)
-        elif event_type == "complete":
-            if isinstance(event_data, dict):
-                output.plan = event_data.get("plan", output.plan)
-                output.evidence = event_data.get("evidence", output.evidence)
-                output.image_specs = event_data.get("image_specs", output.image_specs)
-                output.seo = event_data.get("seo", output.seo)
-                output.final = event_data.get("final", output.final)
-            break
+    output = GenerationOutput(
+        plan=final_state.get("plan"),
+        evidence=final_state.get("evidence", []),
+        image_specs=final_state.get("image_specs", []),
+        seo=final_state.get("seo", {}),
+        final=final_state.get("final"),
+    )
 
     if not output.plan and not output.final:
         with next(get_session()) as session:
@@ -160,7 +124,8 @@ def finalize_blog_result(
     if isinstance(seo_data, dict):
         blog.meta_description = seo_data.get("meta_description", blog.meta_description)
         blog.keywords = seo_data.get("keywords", blog.keywords)
-    blog.thoughts_json = json.dumps(output.thoughts)
+    if output.thoughts:
+        blog.thoughts_json = json.dumps(output.thoughts)
     if output.final:
         blog.intermediate_content = output.final
     blog.error = None

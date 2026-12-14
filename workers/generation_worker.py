@@ -11,12 +11,13 @@ from datetime import datetime
 from arq import Retry, cron
 from arq.connections import RedisSettings
 
+from app.adapters.events_postgres import event_store
 from app.database import create_db_and_tables, get_session
 from app.domain.jobs import JobStatus
 from app.services import generation_service, job_service
 from app.services.logging_service import logger
 from app.settings import get_settings
-from workers.reaper import reap_jobs
+from workers.reaper import prune_job_events, reap_jobs
 
 settings = get_settings()
 worker_id = f"{socket.gethostname()}:{os.getpid()}"
@@ -25,6 +26,18 @@ worker_id = f"{socket.gethostname()}:{os.getpid()}"
 def _cancelled(job_id: str) -> bool:
     with next(get_session()) as session:
         return job_service.is_cancelled(session, job_id)
+
+
+async def _publish(job_id: str, event_type: str, payload: dict) -> None:
+    try:
+        await event_store.publish(job_id, event_type, payload)
+    except Exception as exc:
+        logger.error(
+            "Could not publish %s event for job %s: %s",
+            event_type,
+            job_id,
+            exc,
+        )
 
 
 async def _heartbeat_loop(
@@ -44,6 +57,14 @@ async def _heartbeat_loop(
             state = job_service.heartbeat(session, job_id, active_worker_id)
             if state == JobStatus.TIMED_OUT.value:
                 job_service.mark_timed_out(session, job_id)
+                await _publish(
+                    job_id,
+                    "job_failed",
+                    {
+                        "status": "timed_out",
+                        "error": f"Generation timed out after {settings.job_timeout_seconds} seconds.",
+                    },
+                )
                 main_task.cancel()
                 return
             if state != JobStatus.RUNNING.value:
@@ -58,6 +79,17 @@ async def generate_blog_job(_ctx, job_id: str) -> None:
     if not job:
         logger.info("Job %s is no longer queued; worker skipping.", job_id)
         return
+
+    await _publish(
+        job_id,
+        "job_started",
+        {
+            "attempt": job.attempts,
+            "topic": job.topic,
+            "tone": job.tone,
+            "message": "Generation worker started the job.",
+        },
+    )
 
     stop_heartbeat = asyncio.Event()
     main_task = asyncio.current_task()
@@ -98,23 +130,51 @@ async def generate_blog_job(_ctx, job_id: str) -> None:
                 )
                 if succeeded and succeeded.status == JobStatus.SUCCEEDED.value:
                     session.commit()
+                    await _publish(
+                        job_id,
+                        "job_completed",
+                        {"status": "succeeded"},
+                    )
                 else:
                     session.rollback()
             elif blog and blog.status == "abandoned":
+                before = job_service.get_job(session, job_id)
+                already_cancelled = bool(
+                    before and before.status == JobStatus.CANCELLED.value
+                )
                 job_service.cancel_job(session, job_id)
+                if not already_cancelled:
+                    await _publish(
+                        job_id,
+                        "job_cancelled",
+                        {"status": "cancelled"},
+                    )
             else:
-                job_service.mark_failed(
-                    session,
+                error = "Generation completed but the blog result could not be persisted."
+                job_service.mark_failed(session, job_id, error)
+                await _publish(
                     job_id,
-                    "Generation completed but the blog result could not be persisted.",
+                    "job_failed",
+                    {"status": "failed", "error": error},
                 )
 
     except generation_service.GenerationCancelled:
         with next(get_session()) as session:
+            current = job_service.get_job(session, job_id)
+            already_cancelled = bool(
+                current and current.status == JobStatus.CANCELLED.value
+            )
             job_service.cancel_job(session, job_id)
+        if not already_cancelled:
+            await _publish(
+                job_id,
+                "job_cancelled",
+                {"status": "cancelled"},
+            )
         logger.info("Job %s stopped after a cancellation request.", job_id)
 
     except asyncio.CancelledError:
+        publish_payload = None
         with next(get_session()) as session:
             current = job_service.get_job(session, job_id)
             if not current or current.status != JobStatus.RUNNING.value:
@@ -123,8 +183,11 @@ async def generate_blog_job(_ctx, job_id: str) -> None:
                 return
             if current.timeout_at and datetime.utcnow() >= current.timeout_at:
                 job_service.mark_timed_out(session, job_id)
-                return
-            if current.attempts < current.max_attempts:
+                publish_payload = {
+                    "status": "timed_out",
+                    "error": current.error,
+                }
+            elif current.attempts < current.max_attempts:
                 delay = job_service.retry_delay_seconds(current.attempts)
                 job_service.mark_queued(
                     session,
@@ -133,21 +196,30 @@ async def generate_blog_job(_ctx, job_id: str) -> None:
                     delay_seconds=delay,
                 )
                 raise
-            job_service.mark_failed(
-                session,
-                job_id,
-                "Worker shut down after the maximum number of attempts.",
-            )
+            else:
+                error = "Worker shut down after the maximum number of attempts."
+                job_service.mark_failed(session, job_id, error)
+                publish_payload = {"status": "failed", "error": error}
+        if publish_payload:
+            await _publish(job_id, "job_failed", publish_payload)
         return
 
     except TimeoutError:
         with next(get_session()) as session:
+            current = job_service.get_job(session, job_id)
             job_service.mark_timed_out(session, job_id)
+            error = current.error if current else "Generation timed out."
+        await _publish(
+            job_id,
+            "job_failed",
+            {"status": "timed_out", "error": error},
+        )
         logger.warning("Job %s exceeded its timeout.", job_id)
 
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"[:2000]
         logger.error("Job %s failed: %s", job_id, error, exc_info=True)
+        publish_payload = None
         with next(get_session()) as session:
             current = job_service.get_job(session, job_id)
             if not current or current.status != JobStatus.RUNNING.value:
@@ -162,6 +234,9 @@ async def generate_blog_job(_ctx, job_id: str) -> None:
                 )
                 raise Retry(defer=delay) from exc
             job_service.mark_failed(session, job_id, error)
+            publish_payload = {"status": "failed", "error": error}
+        if publish_payload:
+            await _publish(job_id, "job_failed", publish_payload)
 
     finally:
         stop_heartbeat.set()
@@ -188,7 +263,10 @@ def _redis_settings() -> RedisSettings:
 
 class WorkerSettings:
     functions = [generate_blog_job]
-    cron_jobs = [cron(reap_jobs, second={0, 30}, run_at_startup=True)]
+    cron_jobs = [
+        cron(reap_jobs, second={0, 30}, run_at_startup=True),
+        cron(prune_job_events, hour=3, minute=0),
+    ]
     redis_settings = _redis_settings()
     queue_name = settings.job_queue_name
     max_jobs = settings.worker_max_jobs

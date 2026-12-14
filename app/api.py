@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 import markdown
-from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -16,12 +16,14 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from sqlmodel import Session, select
 
+from .adapters.events_postgres import event_store
 from .database import create_db_and_tables, get_session
 from .dependencies import (
     get_current_user,
     get_current_user_optional,
     get_owned_blog,
 )
+from .domain.jobs import JobStatus, is_terminal
 from .health import router as health_router
 
 # Internal package imports
@@ -30,6 +32,7 @@ from .migrate import run_migrations
 from .rate_limit import limiter
 from .routers import admin, auth, payment, publish, support
 from .schemas.db_models import Blog, User
+from .schemas.events import JobEventOut
 from .services import generation_service, job_service, queue_service, storage_service
 from .services.auth_service import create_stream_token, decode_stream_token
 from .services.content_safety import sanitize_html
@@ -106,59 +109,6 @@ app.mount(
     name="profiles",
 )
 
-# --- STREAM MANAGER ---
-class StreamManager:
-    def __init__(self):
-        self.queues: Dict[str, asyncio.Queue] = {}
-
-    def create(self, job_id: str):
-        self.queues[job_id] = asyncio.Queue()
-
-    def _make_serializable(self, obj):
-        """Recursively convert Pydantic models or other non-serializable objects to dicts."""
-        if hasattr(obj, "model_dump"):
-            return obj.model_dump()
-        if isinstance(obj, list):
-            return [self._make_serializable(item) for item in obj]
-        if isinstance(obj, dict):
-            return {k: self._make_serializable(v) for k, v in obj.items()}
-        return obj
-
-    async def push(self, job_id: str, event: str, data: Any):
-        if job_id in self.queues:
-            serializable_data = self._make_serializable(data)
-            await self.queues[job_id].put({"event": event, "data": serializable_data})
-
-    async def generator(self, job_id: str):
-        q = self.queues.get(job_id)
-        if not q:
-            logger.error(f"Worker {os.getpid()} - No queue found for job {job_id}. This request likely hit the wrong Gunicorn worker.")
-            yield f"event: error\ndata: {json.dumps({'message': 'Stream queue not found on this worker'})}\n\n"
-            return
-            
-        logger.info(f"Worker {os.getpid()} - Starting stream for job {job_id}")
-        try:
-            while True:
-                try:
-                    # Wait for message with a timeout to send heartbeats
-                    msg = await asyncio.wait_for(q.get(), timeout=15.0)
-                    
-                    if msg["event"] == "end":
-                        yield f"event: end\ndata: {json.dumps(msg['data'])}\n\n"
-                        break
-                        
-                    yield f"event: {msg['event']}\ndata: {json.dumps(msg['data'])}\n\n"
-                except asyncio.TimeoutError:
-                    # Send heartbeat to keep connection alive and bypass proxy buffering
-                    yield f"event: ping\ndata: {json.dumps({'time': datetime.utcnow().isoformat()})}\n\n"
-                    
-        except asyncio.CancelledError:
-            logger.info(f"Worker {os.getpid()} - Client disconnected from stream {job_id}")
-        finally:
-            self.queues.pop(job_id, None)
-
-stream_manager = StreamManager()
-
 # --- Pydantic Models ---
 
 class BlogRequest(BaseModel):
@@ -187,6 +137,22 @@ class JobStatusResponse(BaseModel):
     share_url: Optional[str] = None
 
 # --- Background Task ---
+
+async def _publish_job_event(
+    job_id: str,
+    event_type: str,
+    payload: dict,
+) -> None:
+    try:
+        await event_store.publish(job_id, event_type, payload)
+    except Exception as exc:
+        logger.error(
+            "Could not publish %s event for job %s: %s",
+            event_type,
+            job_id,
+            exc,
+        )
+
 
 def _blog_is_cancelled(job_id: str) -> bool:
     with next(get_session()) as session:
@@ -241,34 +207,64 @@ async def generate_blog_task_streaming(
                 session.add(db_blog)
                 session.commit()
 
+        await _publish_job_event(
+            job_id,
+            "job_started",
+            {"topic": topic, "tone": tone, "message": "Generation started."},
+        )
+
         try:
             output = await generation_service.execute_generation(
                 job_id,
                 topic,
                 tone,
                 user_id,
-                publish=lambda event, data: stream_manager.push(job_id, event, data),
                 should_cancel=lambda: _blog_is_cancelled(job_id),
             )
             with next(get_session()) as session:
                 blog = generation_service.finalize_blog_result(session, job_id, output)
             if blog and blog.status == "completed":
-                await stream_manager.push(job_id, "end", {"status": "completed"})
+                await _publish_job_event(
+                    job_id,
+                    "job_completed",
+                    {"status": "succeeded"},
+                )
             else:
-                await stream_manager.push(job_id, "end", {"status": "failed"})
+                error = "Generation completed but the blog result could not be persisted."
+                _fail_in_process_job(job_id, error)
+                await _publish_job_event(
+                    job_id,
+                    "job_failed",
+                    {"status": "failed", "error": error},
+                )
         except GenerationCancelled:
             logger.warning(f"Worker {os.getpid()} - Job {job_id} was CANCELLED mid-execution.")
+            already_cancelled = _blog_is_cancelled(job_id)
             _cancel_in_process_job(job_id)
-            await stream_manager.push(job_id, "end", {"status": "cancelled"})
+            if not already_cancelled:
+                await _publish_job_event(
+                    job_id,
+                    "job_cancelled",
+                    {"status": "cancelled"},
+                )
         except asyncio.CancelledError:
             logger.warning(f"Worker {os.getpid()} - Job {job_id} was CANCELLED mid-execution.")
+            already_cancelled = _blog_is_cancelled(job_id)
             _cancel_in_process_job(job_id)
-            await stream_manager.push(job_id, "end", {"status": "cancelled"})
+            if not already_cancelled:
+                await _publish_job_event(
+                    job_id,
+                    "job_cancelled",
+                    {"status": "cancelled"},
+                )
         except Exception as e:
             logger.error(f"Error in streaming job {job_id}: {str(e)}", exc_info=True)
             _fail_in_process_job(job_id, str(e))
-            await stream_manager.push(job_id, "error", str(e))
-            await stream_manager.push(job_id, "end", {"status": "failed"})
+            await _publish_job_event(
+                job_id,
+                "job_failed",
+                {"status": "failed", "error": str(e)},
+            )
         finally:
             running_tasks.pop(job_id, None)
 
@@ -304,31 +300,175 @@ api_router.include_router(support.router)
 api_router.include_router(admin.router)
 api_router.include_router(publish.router)
 
-@api_router.get("/stream/{job_id}")
-async def stream_job_events(
+_TERMINAL_EVENT_TYPES = {"job_completed", "job_failed", "job_cancelled"}
+_SSE_HEADERS = {
+    "Cache-Control": "no-cache",
+    "Connection": "keep-alive",
+    "X-Accel-Buffering": "no",
+}
+
+
+def _terminal_status(job_id: str) -> str | None:
+    with next(get_session()) as session:
+        job = job_service.get_job(session, job_id)
+        if job:
+            return job.status if is_terminal(job.status) else None
+        blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+        if not blog:
+            return "failed"
+        if blog.status == "completed":
+            return JobStatus.SUCCEEDED.value
+        if blog.status == "failed":
+            return JobStatus.FAILED.value
+        if blog.status == "abandoned":
+            return JobStatus.CANCELLED.value
+        return None
+
+
+def _event_payload(event) -> dict:
+    try:
+        payload = json.loads(event.payload_json or "{}")
+    except (TypeError, ValueError):
+        payload = {}
+    return payload if isinstance(payload, dict) else {"value": payload}
+
+
+def _event_out(event) -> JobEventOut:
+    return JobEventOut(
+        id=event.id or 0,
+        job_id=event.job_id,
+        seq=event.seq,
+        type=event.type,
+        payload=_event_payload(event),
+        created_at=event.created_at,
+    )
+
+
+def _sse_event(event) -> str:
+    return (
+        f"id: {event.seq}\n"
+        f"event: {event.type}\n"
+        f"data: {json.dumps(_event_payload(event))}\n\n"
+    )
+
+
+def _cursor(after: int, last_event_id: str | None) -> int:
+    try:
+        header_cursor = int(last_event_id or 0)
+    except (TypeError, ValueError):
+        header_cursor = 0
+    return max(after, header_cursor, 0)
+
+
+def _authorize_stream(
     job_id: str,
-    token: str,
-    session: Session = Depends(get_session),
-):
-    """
-    SSE Endpoint for real-time updates.
-    EventSource cannot send headers, so it uses a short-lived signed token.
-    """
-    claims = decode_stream_token(token)
-    if not claims or claims.get("job_id") != job_id:
-        raise HTTPException(status_code=401, detail="Invalid stream token.")
-    db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
-    if not db_blog or str(db_blog.user_id) != str(claims.get("sub")):
+    token: str | None,
+    current_user: User | None,
+    session: Session,
+) -> None:
+    blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+    if not blog:
         raise HTTPException(status_code=404, detail="Job not found.")
 
+    claims = decode_stream_token(token) if token else None
+    if claims:
+        if claims.get("job_id") != job_id:
+            raise HTTPException(status_code=401, detail="Invalid stream token.")
+        if str(blog.user_id) != str(claims.get("sub")):
+            raise HTTPException(status_code=404, detail="Job not found.")
+        return
+
+    if current_user:
+        if blog.user_id == current_user.id or current_user.is_admin:
+            return
+        raise HTTPException(status_code=404, detail="Job not found.")
+
+    raise HTTPException(status_code=401, detail="Authentication required.")
+
+
+async def _event_generator(job_id: str, cursor: int, request: Request):
+    last_ping = asyncio.get_running_loop().time()
+    yield "retry: 2000\n\n"
+    while True:
+        events = await event_store.list_after(job_id, cursor, limit=200)
+        for event in events:
+            cursor = event.seq
+            yield _sse_event(event)
+            if event.type in _TERMINAL_EVENT_TYPES:
+                return
+
+        status = await asyncio.to_thread(_terminal_status, job_id)
+        if status:
+            yield (
+                "event: end\n"
+                f"data: {json.dumps({'status': status, 'cursor': cursor})}\n\n"
+            )
+            return
+
+        if await request.is_disconnected():
+            return
+
+        now = asyncio.get_running_loop().time()
+        if now - last_ping >= 15:
+            yield (
+                "event: ping\n"
+                f"data: {json.dumps({'time': datetime.utcnow().isoformat(), 'cursor': cursor})}\n\n"
+            )
+            last_ping = now
+
+        await asyncio.sleep(0.75)
+
+
+@api_router.get("/jobs/{job_id}/events", response_model=list[JobEventOut])
+async def list_job_events(
+    job_id: str,
+    after: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+    if not blog or (blog.user_id != current_user.id and not current_user.is_admin):
+        raise HTTPException(status_code=404, detail="Job not found.")
+    events = await event_store.list_after(job_id, after, limit)
+    return [_event_out(event) for event in events]
+
+
+@api_router.get("/jobs/{job_id}/stream")
+async def stream_job_events_v2(
+    request: Request,
+    job_id: str,
+    token: str | None = None,
+    after: int = Query(0, ge=0),
+    last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
+    current_user: User | None = Depends(get_current_user_optional),
+    session: Session = Depends(get_session),
+):
+    """Cookie or token authenticated SSE backed by the Postgres event log."""
+    _authorize_stream(job_id, token, current_user, session)
     return StreamingResponse(
-        stream_manager.generator(job_id),
+        _event_generator(job_id, _cursor(after, last_event_id), request),
         media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no"  # Critical for Nginx
-        }
+        headers=_SSE_HEADERS,
+    )
+
+
+@api_router.get("/stream/{job_id}")
+async def stream_job_events(
+    request: Request,
+    job_id: str,
+    token: str,
+    after: int = Query(0, ge=0),
+    last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
+    current_user: User | None = Depends(get_current_user_optional),
+    session: Session = Depends(get_session),
+):
+    """Deprecated token-in-query SSE endpoint, retained for one release."""
+    _authorize_stream(job_id, token, current_user, session)
+    return StreamingResponse(
+        _event_generator(job_id, _cursor(after, last_event_id), request),
+        media_type="text/event-stream",
+        headers=_SSE_HEADERS,
     )
 
 @api_router.post("/cancel/{job_id}")
@@ -344,7 +484,14 @@ async def cancel_job(
 
     job = job_service.get_job(session, job_id)
     if job:
+        was_terminal = is_terminal(job.status)
         job_service.cancel_job(session, job_id, "Cancelled by user.")
+        if not was_terminal:
+            await _publish_job_event(
+                job_id,
+                "job_cancelled",
+                {"status": "cancelled"},
+            )
         logger.warning("Cancellation requested for durable job %s", job_id)
     elif db_blog.status in {"queued", "processing"}:
         # Legacy in-process job without a durable Job row.
@@ -355,6 +502,11 @@ async def cancel_job(
             session.add(db_user)
         session.add(db_blog)
         session.commit()
+        await _publish_job_event(
+            job_id,
+            "job_cancelled",
+            {"status": "cancelled"},
+        )
         logger.warning("Cancellation requested for in-process job %s", job_id)
 
     # Immediate local cancellation when the legacy task runs in this process.
@@ -425,10 +577,6 @@ async def create_blog_job(
         raise HTTPException(status_code=403, detail="Free tier limit reached. Please upgrade.")
 
     job_id = str(uuid.uuid4())
-
-    # The in-process path keeps its local SSE queue until the durable event log
-    # lands in Week 7. Durable jobs fall back to polling in the frontend.
-    stream_manager.create(job_id)
 
     new_blog = Blog(
         job_id=job_id, 

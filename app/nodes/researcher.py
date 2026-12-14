@@ -2,6 +2,7 @@ import asyncio
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from ..ports.events import emit_event
 from ..prompts.templates import RESEARCH_SYSTEM
 from ..schemas.models import EvidencePack, State
 from ..services.llm_service import get_llm
@@ -17,6 +18,13 @@ class ResearcherNode:
         queries = (state.get("queries", []) or [])
         logger.info("--- RESEARCHER NODE START ---")
         logger.info(f"Executing {len(queries)} queries in parallel.")
+        await emit_event(
+            "stage_started",
+            {
+                "stage": "research",
+                "message": f"Researcher is running {len(queries)} search queries...",
+            },
+        )
         
         # Parallel execution of searches
         tasks = [tavily_search(q, max_results=6) for q in queries]
@@ -28,6 +36,7 @@ class ResearcherNode:
 
         if not raw_results:
             logger.warning("No raw research results found.")
+            await emit_event("evidence_found", {"count": 0, "evidence": []})
             return {"evidence": []}
 
         logger.info(f"Total raw results collected: {len(raw_results)}. Synthesizing...")
@@ -48,6 +57,14 @@ class ResearcherNode:
                 dedup[e.url] = e
 
         logger.info(f"Synthesis complete. Deduplicated into {len(dedup)} evidence items.")
+        await emit_event("thought", {"message": pack.reasoning})
+        await emit_event(
+            "evidence_found",
+            {
+                "count": len(dedup),
+                "evidence": [item.model_dump() for item in dedup.values()],
+            },
+        )
         return {
             "evidence": list(dedup.values()),
             "thought": pack.reasoning

@@ -92,7 +92,7 @@ def decode_access_token(token: str):
 
 
 def create_stream_token(job_id: str, user_id: int) -> str:
-    """Short-lived token for an SSE connection (EventSource cannot send headers)."""
+    """Short-lived token for SSE clients that cannot send cookie headers."""
     expire = datetime.utcnow() + timedelta(minutes=STREAM_TOKEN_EXPIRE_MINUTES)
     return jwt.encode(
         {

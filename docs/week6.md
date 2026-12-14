@@ -80,11 +80,10 @@
 
 ### Streaming note
 
-Week 6 deliberately keeps the in-process `StreamManager` for the legacy path.
-Durable jobs do not have an in-memory queue in the API process, so the existing
-frontend polling fallback shows progress until the Week 7 event log and
-cross-worker SSE replace it. The frontend now sends an idempotency key and
-disables the generate button while a request is starting.
+Week 6 kept the in-process `StreamManager` for the legacy path. Week 7 replaced
+it with the Postgres event log and cursor-based SSE; durable jobs no longer
+depend on an in-memory queue. The frontend sends an idempotency key and disables
+the generate button while a request is starting.
 
 ## Verification
 
