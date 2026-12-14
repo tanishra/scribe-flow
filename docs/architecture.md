@@ -44,7 +44,7 @@ api / workers  →  application use cases  →  domain
 - **API/workers** are thin entry points.
 - `app/container.py` is the composition root; it is the only place that constructs concrete adapters.
 
-### Week 10 enforcement
+### Week 10–11 enforcement
 
 The rule is executable, not just documentation:
 
@@ -53,14 +53,18 @@ The rule is executable, not just documentation:
 - `app.ports` may not import adapters, services, repositories, routers, the database, or the container.
 - `app.repositories` may not import routers, services, adapters, or the container.
 
-Repository and unit-of-work conventions:
+Repository, use-case, and unit-of-work conventions:
 
 - One repository module per aggregate under `app/repositories/`.
 - `UnitOfWork` owns a session, exposes repositories, and provides `commit`/`rollback`.
-- Routers no longer compose SQL; they call repositories or application services.
+- Routers no longer compose SQL; they call use cases, repositories, or application services.
+- Application use cases own workflow steps and are one class per file.
 - Transactional services keep commit/rollback orchestration while delegating reads and writes to repositories.
+- Time is always UTC and timezone-aware in Python. `app.utils.time.utcnow()` is
+  the only clock helper; `UTCDateTime` stores naive UTC for SQLite/Postgres
+  compatibility and re-attaches UTC on read.
 
-### Module map after Week 10
+### Module map after Week 11
 
 ```text
 app/
@@ -68,19 +72,31 @@ app/
   ports/           # LLM, Search, ImageGenerator, Storage, Queue, EventBus,
                    # PaymentGateway, Publisher, CredentialStore, Clock, IdGenerator
   adapters/        # OpenAI, Tavily, Gemini, S3/local, Redis, Postgres events,
-                   # Razorpay, publishers, KMS store
+                   # Razorpay, publishers, LinkedIn, KMS store
+  application/     # use cases and application DTOs
+    use_cases/     # generate, cancel, status, draft, share, publish, payments,
+                   # profile, admin stats
+  modules/         # bounded-context facades: identity, billing, generation,
+                   # publishing, admin
   repositories/    # users, blogs, jobs, credits, assets, publications,
                    # payments, sessions, credentials, audit, OTP, UnitOfWork
-  services/        # application services and transaction orchestration
+  services/        # transaction orchestration and compatibility services
   nodes/           # thin graph nodes with injected ports
+    reducer/       # MergeContent, DecideImages, GenerateImage, FinalizeSeo
   graph/           # LangGraph wiring
-  routers/         # thin FastAPI HTTP adapters
+  api/             # FastAPI assembly and HTTP adapters
+    app.py         # create_app, middleware, lifespan
+    routes/        # jobs, blogs, assets
+    dto.py         # HTTP request/response models
+  routers/         # feature routers: auth, payment, admin, support
+    publishing/    # one module per external platform
   container.py     # composition root
 ```
 
-Week 11 continues the split by moving workflow orchestration into explicit use
-cases and shrinking the remaining god modules. The current module names stay
-stable until then so behavior does not change in the same step as a move.
+The `app/api.py` module became an `app/api/` package with a lifespan-managed
+application. The reducer became a package of single-responsibility nodes. The
+publishing router became one module per platform. The old public import paths
+in tests are preserved through thin compatibility shims where useful.
 
 ## Request flow (current)
 

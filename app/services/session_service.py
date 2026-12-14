@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Optional
 
 from fastapi import Request, Response
@@ -14,6 +14,7 @@ from sqlmodel import Session
 from ..repositories.sessions import SessionRepository
 from ..schemas.db_models import AuthSession
 from ..settings import get_settings
+from ..utils.time import utcnow
 from .auth_service import create_access_token
 
 settings = get_settings()
@@ -41,7 +42,7 @@ def create_session(
     user_id: int,
     request: Optional[Request] = None,
 ) -> tuple[AuthSession, str]:
-    now = datetime.utcnow()
+    now = utcnow()
     refresh_token = generate_refresh_token()
     auth_session = AuthSession(
         user_id=user_id,
@@ -69,7 +70,7 @@ def get_active_by_refresh_token(db: Session, token: str | None) -> AuthSession |
         return None
     if auth_session.revoked_at is not None:
         return None
-    if auth_session.expires_at <= datetime.utcnow():
+    if auth_session.expires_at <= utcnow():
         return None
     return auth_session
 
@@ -89,7 +90,7 @@ def is_active(auth_session: AuthSession | None) -> bool:
     return bool(
         auth_session
         and auth_session.revoked_at is None
-        and auth_session.expires_at > datetime.utcnow()
+        and auth_session.expires_at > utcnow()
     )
 
 
@@ -100,7 +101,7 @@ def rotate_session(
     commit: bool = True,
 ) -> str:
     refresh_token = generate_refresh_token()
-    now = datetime.utcnow()
+    now = utcnow()
     auth_session.refresh_token_hash = hash_refresh_token(refresh_token)
     auth_session.last_used_at = now
     auth_session.expires_at = now + timedelta(days=settings.refresh_token_days)
@@ -113,13 +114,13 @@ def rotate_session(
 
 def revoke_session(db: Session, auth_session: AuthSession) -> None:
     if auth_session.revoked_at is None:
-        auth_session.revoked_at = datetime.utcnow()
+        auth_session.revoked_at = utcnow()
         db.add(auth_session)
         db.commit()
 
 
 def revoke_all_for_user(db: Session, user_id: int, *, commit: bool = True) -> int:
-    now = datetime.utcnow()
+    now = utcnow()
     sessions = SessionRepository(db).list_revocable_for_user(user_id)
     for auth_session in sessions:
         auth_session.revoked_at = now
@@ -140,7 +141,7 @@ def revoke_for_user(db: Session, user_id: int, session_id: str) -> bool:
 def list_active_for_user(db: Session, user_id: int) -> list[AuthSession]:
     return SessionRepository(db).list_active_for_user(
         user_id,
-        now=datetime.utcnow(),
+        now=utcnow(),
     )
 
 

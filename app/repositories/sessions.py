@@ -7,6 +7,7 @@ from datetime import datetime
 from sqlmodel import select
 
 from ..schemas.db_models import AuthSession
+from ..utils.time import utcnow
 from .base import Repository
 
 
@@ -31,7 +32,7 @@ class SessionRepository(Repository):
         *,
         now: datetime | None = None,
     ) -> list[AuthSession]:
-        moment = now or datetime.utcnow()
+        moment = now or utcnow()
         return list(
             self.session.exec(
                 select(AuthSession)

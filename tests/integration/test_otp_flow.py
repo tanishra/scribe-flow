@@ -1,10 +1,11 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 from uuid import uuid4
 
 from app.database import get_session
 from app.routers import auth as auth_router
 from app.schemas.db_models import OTP
 from app.services.auth_service import hash_otp
+from app.utils.time import utcnow
 
 
 def _email() -> str:
@@ -82,8 +83,8 @@ def test_otp_attempt_lockout(client):
                 code=hash_otp("123456"),
                 attempts=0,
                 send_count=1,
-                window_started_at=datetime.utcnow(),
-                expires_at=datetime.utcnow() + timedelta(minutes=5),
+                window_started_at=utcnow(),
+                expires_at=utcnow() + timedelta(minutes=5),
             )
         )
         session.commit()
@@ -111,8 +112,8 @@ def test_expired_otp_is_rejected(client):
                 code=hash_otp("123456"),
                 attempts=0,
                 send_count=1,
-                window_started_at=datetime.utcnow() - timedelta(minutes=10),
-                expires_at=datetime.utcnow() - timedelta(minutes=1),
+                window_started_at=utcnow() - timedelta(minutes=10),
+                expires_at=utcnow() - timedelta(minutes=1),
             )
         )
         session.commit()

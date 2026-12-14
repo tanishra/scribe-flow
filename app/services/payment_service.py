@@ -49,6 +49,7 @@ from ..ports.payments import PaymentGateway
 from ..repositories.payments import PaymentRepository
 from ..repositories.users import UserRepository
 from ..schemas.db_models import PaymentEvent, PaymentOrder, Transaction, User
+from ..utils.time import utcnow
 from .credit_service import credit_service
 
 
@@ -93,7 +94,7 @@ def _gateway() -> PaymentGateway:
 
 
 def _utcnow() -> datetime:
-    return datetime.utcnow()
+    return utcnow()
 
 
 def _amount(entity: dict[str, Any]) -> int:

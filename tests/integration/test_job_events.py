@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from sqlmodel import select
 
@@ -8,6 +8,7 @@ from app.database import get_session
 from app.schemas.db_models import Job, JobEvent
 from app.services import job_service
 from app.services.generation_service import GenerationOutput
+from app.utils.time import utcnow
 from tests.helpers import auth_headers, authenticate_client, create_user
 from workers import generation_worker
 
@@ -218,11 +219,11 @@ async def test_event_retention_prunes_old_rows() -> None:
         event = session.exec(
             select(JobEvent).where(JobEvent.job_id == old_job)
         ).first()
-        event.created_at = datetime.utcnow() - timedelta(days=30)
+        event.created_at = utcnow() - timedelta(days=30)
         session.add(event)
         session.commit()
 
-    deleted = await event_store.prune(datetime.utcnow() - timedelta(days=14))
+    deleted = await event_store.prune(utcnow() - timedelta(days=14))
 
     assert deleted >= 1
     assert await event_store.list_after(old_job, 0, 100) == []

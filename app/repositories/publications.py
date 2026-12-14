@@ -6,9 +6,8 @@ single place that reads or mutates that publishing state.
 
 from __future__ import annotations
 
-from datetime import datetime
-
 from ..schemas.db_models import Blog
+from ..utils.time import utcnow
 from .blogs import BlogRepository
 
 PROVIDER_FIELDS = {
@@ -30,7 +29,7 @@ class PublicationRepository(BlogRepository):
         if not field:
             raise ValueError(f"Unknown publication provider: {provider}")
         setattr(blog, field, url)
-        blog.updated_at = datetime.utcnow()
+        blog.updated_at = utcnow()
         self.session.add(blog)
         return blog
 

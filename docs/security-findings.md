@@ -37,3 +37,5 @@ Source: [`Review.md`](../Review.md) §8. Update the status and add a PR link as 
 | S29 | P1 | Content tied to one server's local disk | 9 | Fixed (Week 9) | Storage port, S3/R2 adapter, assets, signed URLs, CDN, dual-read migration |
 | S30 | P1 | SDK clients constructed inside nodes and services | 10 | Fixed (Week 10) | Ports, adapters, and `app/container.py`; nodes receive injected ports |
 | S31 | P1 | SQL composed in routers and services | 10 | Fixed (Week 10) | Repositories own queries; `UnitOfWork` owns session/commit boundaries |
+| S32 | P1 | God modules mixed HTTP, application flow, and SDK details | 11 | Fixed (Week 11) | Use cases, `app/api` package, reducer/publishing splits, bounded contexts |
+| S33 | P2 | Naive UTC timestamps and deprecated `datetime.utcnow()` | 11 | Fixed (Week 11) | `utcnow()` helper and `UTCDateTime` type decorator |

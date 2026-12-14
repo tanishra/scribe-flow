@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Optional
 
 from sqlmodel import select
 
 from ..ports.storage import StoredObject
 from ..schemas.db_models import Asset
+from ..utils.time import utcnow
 from .base import Repository
 
 
@@ -77,7 +77,7 @@ class AssetRepository(Repository):
             asset.size = stored.size
             asset.checksum = stored.checksum
             # Share visibility is controlled by the share/unshare endpoints.
-            asset.updated_at = datetime.utcnow()
+            asset.updated_at = utcnow()
         else:
             asset = Asset(
                 user_id=user_id,
@@ -95,7 +95,7 @@ class AssetRepository(Repository):
 
     def set_visibility(self, job_id: str, visibility: str) -> int:
         assets = self.list_for_job(job_id)
-        now = datetime.utcnow()
+        now = utcnow()
         for asset in assets:
             asset.visibility = visibility
             asset.updated_at = now

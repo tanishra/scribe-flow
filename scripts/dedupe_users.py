@@ -30,7 +30,6 @@ MERGE_FIELDS = (
     "bio",
     "profile_image",
     "google_id",
-    "password_hash",
 )
 
 # These columns existed before the Week 5 vault migration. They are copied with

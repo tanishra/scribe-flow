@@ -9,9 +9,11 @@ from typing import Any, Optional
 
 from sqlmodel import Session
 
+from ..ports.credentials import SecretStore
 from ..repositories.credentials import CredentialRepository
 from ..schemas.auth_models import IntegrationStatus
 from ..schemas.db_models import IntegrationCredential
+from ..utils.time import utcnow
 from . import audit_service, encryption_service
 from .logging_service import logger
 
@@ -27,6 +29,15 @@ _REQUIRED_CONFIG: dict[str, tuple[str, ...]] = {
 
 class CredentialError(Exception):
     """A safe, user-facing credential error."""
+
+
+secret_store: SecretStore | None = None
+
+
+def _store() -> SecretStore:
+    if secret_store is None:
+        raise CredentialError("Credential vault is not configured.")
+    return secret_store
 
 
 @dataclass(frozen=True)
@@ -87,9 +98,7 @@ def set_credential(
             continue
         merged_config[str(key)] = str(value)
 
-    from ..container import get_container
-
-    store = get_container().secret_store
+    store = _store()
     try:
         ciphertext, version = store.encrypt(secret)
         encrypted_refresh = (
@@ -108,7 +117,7 @@ def set_credential(
         existing.expires_at = expires_at
         existing.refresh_token_encrypted = encrypted_refresh or existing.refresh_token_encrypted
         existing.status = "active"
-        existing.updated_at = datetime.utcnow()
+        existing.updated_at = utcnow()
         credential = existing
     else:
         credential = IntegrationCredential(
@@ -155,7 +164,7 @@ def update_config(
             continue
         config[str(key)] = str(value)
     credential.config_json = json.dumps(config, sort_keys=True)
-    credential.updated_at = datetime.utcnow()
+    credential.updated_at = utcnow()
     db.add(credential)
     audit_service.record(
         db,
@@ -207,13 +216,11 @@ def resolve(
     credential = _find(db, user_id, provider)
     if not credential or credential.status != "active":
         raise CredentialError(f"{provider} is not connected.")
-    if credential.expires_at and credential.expires_at <= datetime.utcnow():
+    if credential.expires_at and credential.expires_at <= utcnow():
         raise CredentialError(f"{provider} credentials have expired. Reconnect the integration.")
 
     try:
-        from ..container import get_container
-
-        secret = get_container().secret_store.decrypt(
+        secret = _store().decrypt(
             credential.encrypted_secret,
             credential.key_version,
         )
@@ -227,7 +234,7 @@ def resolve(
             f"{provider} credentials could not be read. Reconnect the integration."
         ) from exc
 
-    credential.last_used_at = datetime.utcnow()
+    credential.last_used_at = utcnow()
     db.add(credential)
     audit_service.record(
         db,
@@ -272,7 +279,7 @@ def status_map(db: Session, user_id: int) -> dict[str, IntegrationStatus]:
         if (
             credential
             and credential.status == "active"
-            and (not credential.expires_at or credential.expires_at > datetime.utcnow())
+            and (not credential.expires_at or credential.expires_at > utcnow())
         ):
             config = _parse_config(credential.config_json)
             has_config = all(config.get(key) for key in _REQUIRED_CONFIG[provider])

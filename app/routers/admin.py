@@ -6,10 +6,10 @@ from sqlmodel import Session
 
 from ..database import get_session
 from ..dependencies import get_current_user
+from ..modules.admin import GetAdminStats
 from ..repositories.blogs import BlogRepository
 from ..repositories.feedback import FeedbackRepository
 from ..repositories.payments import PaymentRepository
-from ..repositories.publications import PublicationRepository
 from ..repositories.users import UserRepository
 from ..schemas.auth_models import AdminUserOut
 from ..schemas.db_models import AuditLog, Feedback, User
@@ -17,6 +17,7 @@ from ..services import audit_service, job_service, session_service, storage_serv
 from ..services.auth_service import build_admin_user_out
 from ..services.credit_service import CreditError
 from ..services.credit_service import credit_service as credit_svc
+from ..utils.time import utcnow
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -27,23 +28,7 @@ def check_admin(current_user: User = Depends(get_current_user)):
 
 @router.get("/stats")
 async def get_stats(session: Session = Depends(get_session), _ = Depends(check_admin)):
-    total_users = UserRepository(session).count()
-    total_blogs = BlogRepository(session).count()
-    total_feedback = FeedbackRepository(session).count()
-
-    published = PublicationRepository(session).published_counts()
-    total_revenue = PaymentRepository(session).total_revenue_paise() / 100
-
-    return {
-        "total_users": total_users,
-        "total_blogs": total_blogs,
-        "total_feedback": total_feedback,
-        "devto_published": published["devto"],
-        "hashnode_published": published["hashnode"],
-        "medium_published": published["medium"],
-        "linkedin_published": published["linkedin"],
-        "total_revenue": total_revenue
-    }
+    return GetAdminStats(session).execute()
 
 @router.get("/transactions")
 async def list_transactions(session: Session = Depends(get_session), _ = Depends(check_admin)):
@@ -61,7 +46,7 @@ async def list_transactions(session: Session = Depends(get_session), _ = Depends
 @router.get("/analytics/growth")
 async def get_growth_data(session: Session = Depends(get_session), _ = Depends(check_admin)):
     growth = []
-    now = datetime.utcnow()
+    now = utcnow()
     for i in range(6, -1, -1):
         target_date = (now - timedelta(days=i)).date()
         # end_of_day is the start of the NEXT day
@@ -203,7 +188,7 @@ async def update_blog_status(
 
     previous = db_blog.status
     db_blog.status = status
-    db_blog.updated_at = datetime.utcnow()
+    db_blog.updated_at = utcnow()
     session.add(db_blog)
     audit_service.record(
         session,

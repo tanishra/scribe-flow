@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -21,6 +21,7 @@ from app.database import get_session
 from app.schemas.db_models import Asset, Blog
 from app.services import asset_service, storage_service
 from app.settings import get_settings
+from app.utils.time import utcnow
 
 
 def main() -> None:
@@ -30,7 +31,7 @@ def main() -> None:
     parser.add_argument("--days", type=int, default=settings.asset_retention_days)
     args = parser.parse_args()
 
-    cutoff = datetime.utcnow() - timedelta(days=args.days)
+    cutoff = utcnow() - timedelta(days=args.days)
     with next(get_session()) as session:
         candidates = {asset.id: asset for asset in asset_service.orphaned_assets(session)}
         old_drafts = session.exec(

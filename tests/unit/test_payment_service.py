@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 from uuid import uuid4
 
 import pytest
@@ -15,6 +15,7 @@ from app.services.payment_service import (
     PaymentNotFound,
     PaymentSignatureError,
 )
+from app.utils.time import utcnow
 from tests.fakes import FakeGateway
 
 
@@ -181,7 +182,7 @@ def test_verify_rejects_expired_order(monkeypatch):
 
     with next(get_session()) as session:
         db_order = session.get(PaymentOrder, order.id)
-        db_order.expires_at = datetime.utcnow() - timedelta(minutes=1)
+        db_order.expires_at = utcnow() - timedelta(minutes=1)
         session.add(db_order)
         session.commit()
 

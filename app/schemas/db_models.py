@@ -5,6 +5,8 @@ from uuid import uuid4
 from sqlalchemy import Index, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
+from ..utils.time import UTCDateTime, utcnow
+
 
 class User(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -22,14 +24,12 @@ class User(SQLModel, table=True):
     is_admin: bool = Field(default=False)
     
     is_active: bool = Field(default=True)
-    password_hash: Optional[str] = Field(default=None)
-    
     # Cached read model. Mutate only through CreditService/credit_ledger.
     credits_left: int = Field(default=3)
     is_premium: bool = Field(default=False)
     
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+    updated_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
 
 class AuthSession(SQLModel, table=True):
@@ -42,10 +42,10 @@ class AuthSession(SQLModel, table=True):
     refresh_token_hash: str = Field(index=True, unique=True)
     user_agent: Optional[str] = Field(default=None)
     ip: Optional[str] = Field(default=None)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    expires_at: datetime
-    revoked_at: Optional[datetime] = Field(default=None)
-    last_used_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+    expires_at: datetime = Field(sa_type=UTCDateTime)
+    revoked_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime)
+    last_used_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
 
 class IntegrationCredential(SQLModel, table=True):
@@ -68,12 +68,12 @@ class IntegrationCredential(SQLModel, table=True):
     key_version: str = "v1"
     scopes: Optional[str] = Field(default=None)
     config_json: str = Field(default="{}")
-    expires_at: Optional[datetime] = Field(default=None)
+    expires_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime)
     refresh_token_encrypted: Optional[str] = Field(default=None)
-    last_used_at: Optional[datetime] = Field(default=None)
+    last_used_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime)
     status: str = Field(default="active")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+    updated_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
 
 class Asset(SQLModel, table=True):
@@ -96,8 +96,8 @@ class Asset(SQLModel, table=True):
     size: int
     checksum: str
     visibility: str = Field(default="private", index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+    updated_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
 
 class CreditLedger(SQLModel, table=True):
@@ -116,7 +116,7 @@ class CreditLedger(SQLModel, table=True):
     ref_type: Optional[str] = Field(default=None)
     ref_id: Optional[str] = Field(default=None)
     idempotency_key: str
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
 
 class CreditHold(SQLModel, table=True):
@@ -133,10 +133,10 @@ class CreditHold(SQLModel, table=True):
     job_id: str
     amount: int = Field(default=1)
     status: str = Field(default="held", index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
-    captured_at: Optional[datetime] = Field(default=None)
-    released_at: Optional[datetime] = Field(default=None)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+    updated_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+    captured_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime)
+    released_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime)
 
 
 class AuditLog(SQLModel, table=True):
@@ -150,7 +150,7 @@ class AuditLog(SQLModel, table=True):
     target_type: Optional[str] = Field(default=None)
     target_id: Optional[str] = Field(default=None)
     metadata_json: str = Field(default="{}")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
 class Job(SQLModel, table=True):
     """Durable generation job consumed by a separate worker process."""
@@ -175,15 +175,15 @@ class Job(SQLModel, table=True):
     attempts: int = Field(default=0)
     max_attempts: int = Field(default=3)
     locked_by: Optional[str] = Field(default=None)
-    locked_at: Optional[datetime] = Field(default=None)
-    heartbeat_at: Optional[datetime] = Field(default=None)
-    timeout_at: Optional[datetime] = Field(default=None)
-    next_retry_at: Optional[datetime] = Field(default=None)
+    locked_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime)
+    heartbeat_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime)
+    timeout_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime)
+    next_retry_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime)
     error: Optional[str] = Field(default=None)
     credit_refunded: bool = Field(default=False)
-    cancel_requested_at: Optional[datetime] = Field(default=None)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    cancel_requested_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+    updated_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
 
 class JobEvent(SQLModel, table=True):
@@ -202,7 +202,7 @@ class JobEvent(SQLModel, table=True):
     seq: int
     type: str
     payload_json: str = Field(default="{}")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
 
 class Blog(SQLModel, table=True):
@@ -213,10 +213,10 @@ class Blog(SQLModel, table=True):
     title: Optional[str] = None
     tone: Optional[str] = Field(default="Professional")
     
-    status: str = "queued"
+    status: str = Field(default="queued", index=True)
     download_url: Optional[str] = None
     is_public: bool = Field(default=False)
-    shared_at: Optional[datetime] = None
+    shared_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime)
     
     plan_json: Optional[str] = Field(default=None)
     evidence_json: Optional[str] = Field(default=None)
@@ -235,8 +235,8 @@ class Blog(SQLModel, table=True):
     linkedin_url: Optional[str] = Field(default=None)
     
     error: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime, index=True)
+    updated_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
 class Transaction(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -246,7 +246,7 @@ class Transaction(SQLModel, table=True):
     credits_added: int
     razorpay_order_id: str = Field(index=True)
     razorpay_payment_id: str = Field(index=True, unique=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
 
 class PaymentOrder(SQLModel, table=True):
@@ -264,9 +264,9 @@ class PaymentOrder(SQLModel, table=True):
     provider_payment_id: Optional[str] = Field(default=None, index=True)
     status: str = "created"  # created | paid | failed | expired
     receipt: Optional[str] = None
-    expires_at: Optional[datetime] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    expires_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+    updated_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
 
 class PaymentEvent(SQLModel, table=True):
@@ -279,8 +279,8 @@ class PaymentEvent(SQLModel, table=True):
     event_type: str
     payload_json: str
     status: str = "processed"  # processed | ignored | failed
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    processed_at: Optional[datetime] = None
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+    processed_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime)
 
 class Feedback(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -288,7 +288,7 @@ class Feedback(SQLModel, table=True):
     email: str
     subject: str
     message: str
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
 class OTP(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -296,6 +296,6 @@ class OTP(SQLModel, table=True):
     code: str  # HMAC hash, never the plaintext code
     attempts: int = 0
     send_count: int = 1
-    window_started_at: datetime = Field(default_factory=datetime.utcnow)
-    expires_at: datetime
+    window_started_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+    expires_at: datetime = Field(sa_type=UTCDateTime)
     is_verified: bool = Field(default=False)

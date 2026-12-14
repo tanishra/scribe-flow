@@ -6,7 +6,6 @@ import asyncio
 import contextlib
 import os
 import socket
-from datetime import datetime
 
 from arq import Retry, cron
 from arq.connections import RedisSettings
@@ -17,8 +16,10 @@ from app.domain.jobs import JobStatus
 from app.services import generation_service, job_service
 from app.services.logging_service import logger
 from app.settings import get_settings
+from app.utils.time import utcnow
 from workers.reaper import (
     audit_assets_job,
+    prune_expired_otps_job,
     prune_job_events,
     reap_jobs,
     reconcile_credits_job,
@@ -186,7 +187,7 @@ async def generate_blog_job(_ctx, job_id: str) -> None:
                 if current and current.status == JobStatus.CANCELLED.value:
                     job_service.cancel_job(session, job_id)
                 return
-            if current.timeout_at and datetime.utcnow() >= current.timeout_at:
+            if current.timeout_at and utcnow() >= current.timeout_at:
                 job_service.mark_timed_out(session, job_id)
                 publish_payload = {
                     "status": "timed_out",
@@ -270,6 +271,7 @@ class WorkerSettings:
     functions = [generate_blog_job]
     cron_jobs = [
         cron(reap_jobs, second={0, 30}, run_at_startup=True),
+        cron(prune_expired_otps_job, hour=2, minute=30),
         cron(prune_job_events, hour=3, minute=0),
         cron(reconcile_credits_job, hour=4, minute=0),
         cron(audit_assets_job, weekday="sun", hour=5, minute=0),

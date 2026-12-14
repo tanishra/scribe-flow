@@ -7,7 +7,6 @@ ledger in the same transaction. All mutations go through this service.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Optional
 from uuid import uuid4
 
@@ -16,6 +15,7 @@ from sqlmodel import Session
 
 from ..repositories.credits import CreditRepository
 from ..schemas.db_models import CreditHold, CreditLedger, User
+from ..utils.time import utcnow
 
 
 class CreditError(Exception):
@@ -99,7 +99,7 @@ class CreditService:
         if user.credits_left < amount:
             raise InsufficientCredits("Free tier limit reached. Please upgrade.")
 
-        now = datetime.utcnow()
+        now = utcnow()
         hold = CreditHold(
             user_id=user_id,
             job_id=job_id,
@@ -147,7 +147,7 @@ class CreditService:
         if not hold or hold.status != "held":
             return hold
 
-        now = datetime.utcnow()
+        now = utcnow()
         hold.status = "captured"
         hold.captured_at = now
         hold.updated_at = now
@@ -180,7 +180,7 @@ class CreditService:
         if not hold or hold.status != "held":
             return hold
 
-        now = datetime.utcnow()
+        now = utcnow()
         hold.status = "released"
         hold.released_at = now
         hold.updated_at = now

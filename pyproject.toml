@@ -92,3 +92,16 @@ forbidden_modules = [
     "app.adapters",
     "app.container",
 ]
+
+[[tool.importlinter.contracts]]
+name = "Bounded contexts do not import HTTP or infrastructure internals"
+type = "forbidden"
+source_modules = ["app.modules"]
+forbidden_modules = [
+    "app.adapters",
+    "app.api",
+    "app.routers",
+]
+ignore_imports = [
+    "app.services.storage_service -> app.container",
+]

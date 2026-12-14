@@ -3,6 +3,7 @@ import pytest
 from app.nodes.reducer import ReducerNode
 from app.schemas.models import Plan, SEOData
 from app.services import storage_service
+from tests.fakes import SequentialIds
 
 
 class FakeSEOLLM:
@@ -29,8 +30,7 @@ def _plan(title: str = "Same Title") -> Plan:
 async def test_same_title_does_not_collide_across_jobs(monkeypatch, tmp_path):
     monkeypatch.setattr(storage_service, "BLOG_ROOT", tmp_path / "blogs")
 
-    node = object.__new__(ReducerNode)
-    node.llm = FakeSEOLLM()
+    node = ReducerNode(FakeSEOLLM(), SequentialIds())
 
     for job_id in ("job-one", "job-two"):
         result = await node.finalize_blog(

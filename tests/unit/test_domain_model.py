@@ -1,4 +1,3 @@
-from datetime import datetime
 
 import pytest
 
@@ -12,6 +11,7 @@ from app.domain.values import (
     Slug,
     UserId,
 )
+from app.utils.time import utcnow
 
 
 def test_value_objects_normalize_and_validate() -> None:
@@ -61,7 +61,7 @@ def test_credit_and_publication_entities_are_framework_free() -> None:
         job_id=JobId("job-1"),
         provider="devto",
         url="https://dev.to/example",
-        published_at=datetime.utcnow(),
+        published_at=utcnow(),
         slug=Slug("example-post"),
     )
 

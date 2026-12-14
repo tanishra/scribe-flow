@@ -1,10 +1,11 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 from http.cookies import SimpleCookie
 
 from app.database import get_session
 from app.schemas.db_models import AuthSession, User
 from app.services import session_service
 from app.services.auth_service import create_access_token
+from app.utils.time import utcnow
 from tests.helpers import (
     auth_headers,
     authenticate_client,
@@ -167,7 +168,7 @@ def test_login_cookies_are_http_only_and_same_site(client, monkeypatch) -> None:
 
     monkeypatch.setattr(auth_router, "send_email_otp", fake_send)
     monkeypatch.setattr(auth_router, "generate_otp_code", lambda: "123456")
-    email = f"session-{datetime.utcnow().timestamp()}@example.com"
+    email = f"session-{utcnow().timestamp()}@example.com"
 
     assert client.post("/api/v1/auth/send-otp", json={"identifier": email}).status_code == 200
     verified = client.post(
