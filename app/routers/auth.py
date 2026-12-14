@@ -9,6 +9,7 @@ from sqlmodel import Session
 
 from ..database import get_session
 from ..dependencies import get_current_user
+from ..modules.identity import UpdateProfile
 from ..rate_limit import limiter
 from ..repositories.otp import OtpRepository
 from ..repositories.users import UserRepository
@@ -34,7 +35,6 @@ from ..services.auth_service import (
     verify_otp_code,
 )
 from ..services.credit_service import credit_service
-from ..services.logging_service import logger
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -43,17 +43,6 @@ OTP_MAX_ATTEMPTS = 5
 OTP_SEND_LIMIT = 3
 OTP_SEND_WINDOW_MINUTES = 15
 MAX_PROFILE_BYTES = 5 * 1024 * 1024
-
-_SECRET_FIELDS = {
-    "devto_api_key": "devto",
-    "hashnode_api_key": "hashnode",
-    "medium_token": "medium",
-    "linkedin_access_token": "linkedin",
-}
-_CONFIG_FIELDS = {
-    "hashnode_publication_id": ("hashnode", "publication_id"),
-    "linkedin_urn": ("linkedin", "urn"),
-}
 
 
 def _request_token(request: Request) -> str | None:
@@ -429,92 +418,22 @@ def read_users_me(
 
 @router.patch("/profile", response_model=UserOut)
 async def update_profile(
-    data: UserProfileUpdate, 
-    current_user: User = Depends(get_current_user), 
-    session: Session = Depends(get_session)
+    data: UserProfileUpdate,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
 ):
-    update_data = data.model_dump(exclude_unset=True)
+    from ..container import get_container
 
-    credential_updates = {
-        key: update_data.pop(key)
-        for key in list(update_data)
-        if key in _SECRET_FIELDS or key in _CONFIG_FIELDS
-    }
+    try:
+        user = await UpdateProfile(
+            session,
+            current_user,
+            get_container().linkedin.get_user_urn,
+        ).execute(data.model_dump(exclude_unset=True))
+    except credential_service.CredentialError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return build_user_out(user, session)
 
-    # Auto-fetch the LinkedIn person URN when a new token is supplied without
-    # one. A failure is non-fatal; the token is still saved and the user can
-    # paste the URN manually.
-    new_li_token = credential_updates.get("linkedin_access_token")
-    if new_li_token and not credential_updates.get("linkedin_urn"):
-        try:
-            from ..container import get_container
-
-            credential_updates["linkedin_urn"] = (
-                await get_container().linkedin.get_user_urn(new_li_token)
-            )
-        except Exception as exc:
-            logger.error("Failed to auto-fetch LinkedIn URN: %s", exc)
-
-    for key, value in update_data.items():
-        setattr(current_user, key, value)
-
-    current_user.updated_at = datetime.utcnow()
-    session.add(current_user)
-    session.commit()
-    session.refresh(current_user)
-
-    for secret_field, provider in _SECRET_FIELDS.items():
-        if secret_field not in credential_updates:
-            continue
-        secret = credential_updates[secret_field]
-        if not secret:
-            credential_service.delete_credential(
-                session,
-                user_id=current_user.id or 0,
-                provider=provider,
-                actor_id=current_user.id,
-            )
-            continue
-
-        config = {}
-        for config_field, (config_provider, config_key) in _CONFIG_FIELDS.items():
-            if config_provider != provider:
-                continue
-            value = credential_updates.get(config_field)
-            if value:
-                config[config_key] = value
-        try:
-            credential_service.set_credential(
-                session,
-                user_id=current_user.id or 0,
-                provider=provider,
-                secret=secret,
-                config=config,
-                actor_id=current_user.id,
-            )
-        except credential_service.CredentialError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
-
-    for config_field, (provider, config_key) in _CONFIG_FIELDS.items():
-        secret_field = next(
-            (field for field, provider_name in _SECRET_FIELDS.items() if provider_name == provider),
-            None,
-        )
-        if config_field not in credential_updates or (
-            secret_field and secret_field in credential_updates
-        ):
-            continue
-        value = credential_updates[config_field]
-        if value:
-            credential_service.update_config(
-                session,
-                user_id=current_user.id or 0,
-                provider=provider,
-                updates={config_key: value},
-                actor_id=current_user.id,
-            )
-
-    return build_user_out(current_user, session)
 
 @router.post("/profile-image", response_model=UserOut)
 async def upload_profile_image(

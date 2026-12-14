@@ -54,7 +54,7 @@ def test_durable_generate_returns_202_and_is_idempotent(client, monkeypatch) -> 
 
     monkeypatch.setattr(api_module.settings, "use_durable_jobs", True)
     monkeypatch.setattr(
-        api_module,
+        api_module.runtime,
         "get_container",
         lambda: SimpleNamespace(
             queue=SimpleNamespace(enqueue_generation=fake_enqueue),
@@ -103,7 +103,7 @@ def test_durable_cancel_refunds_once(client, monkeypatch) -> None:
 
     monkeypatch.setattr(api_module.settings, "use_durable_jobs", True)
     monkeypatch.setattr(
-        api_module,
+        api_module.runtime,
         "get_container",
         lambda: SimpleNamespace(
             queue=SimpleNamespace(enqueue_generation=fake_enqueue),
@@ -156,7 +156,7 @@ def test_jobs_alias_and_queue_failure(client, monkeypatch) -> None:
 
     monkeypatch.setattr(api_module.settings, "use_durable_jobs", True)
     monkeypatch.setattr(
-        api_module,
+        api_module.runtime,
         "get_container",
         lambda: SimpleNamespace(
             queue=SimpleNamespace(enqueue_generation=unavailable),

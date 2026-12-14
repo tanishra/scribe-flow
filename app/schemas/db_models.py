@@ -22,8 +22,6 @@ class User(SQLModel, table=True):
     is_admin: bool = Field(default=False)
     
     is_active: bool = Field(default=True)
-    password_hash: Optional[str] = Field(default=None)
-    
     # Cached read model. Mutate only through CreditService/credit_ledger.
     credits_left: int = Field(default=3)
     is_premium: bool = Field(default=False)
@@ -213,7 +211,7 @@ class Blog(SQLModel, table=True):
     title: Optional[str] = None
     tone: Optional[str] = Field(default="Professional")
     
-    status: str = "queued"
+    status: str = Field(default="queued", index=True)
     download_url: Optional[str] = None
     is_public: bool = Field(default=False)
     shared_at: Optional[datetime] = None
@@ -235,7 +233,7 @@ class Blog(SQLModel, table=True):
     linkedin_url: Optional[str] = Field(default=None)
     
     error: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=datetime.utcnow, index=True)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
 
 class Transaction(SQLModel, table=True):

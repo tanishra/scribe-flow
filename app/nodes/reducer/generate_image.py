@@ -1,0 +1,93 @@
+"""Generate one image and return its Markdown replacement."""
+
+from __future__ import annotations
+
+from ...ports.events import emit_event
+from ...ports.images import ImageGenerator
+from ...schemas.models import ImageSpec
+from ...services import storage_service
+from ...services.logging_service import logger
+
+
+class GenerateImage:
+    def __init__(self, image_generator: ImageGenerator) -> None:
+        self.image_generator = image_generator
+
+    async def __call__(self, payload: dict) -> dict:
+        spec = ImageSpec(**payload["spec"])
+        user_id = int(payload.get("user_id") or 0)
+        job_id = str(payload.get("job_id") or "")
+
+        logger.info("--- IMAGE WORKER START: %s ---", spec.filename)
+        await emit_event(
+            "stage_started",
+            {
+                "stage": "image",
+                "filename": spec.filename,
+                "message": f"Generating image: {spec.alt}",
+            },
+        )
+
+        exists = storage_service.image_exists(user_id, job_id, spec.filename)
+        replacement_md = ""
+        success = False
+
+        if not exists:
+            try:
+                img_bytes = await self.image_generator.generate(spec.prompt)
+                key = storage_service.write_image_bytes(
+                    user_id,
+                    job_id,
+                    spec.filename,
+                    img_bytes,
+                )
+                logger.debug("Saved image object %s", key)
+                replacement_md = (
+                    f"\n![{spec.alt}]"
+                    f"({storage_service.asset_url(job_id, spec.filename)})\n"
+                    f"*{spec.caption}*\n"
+                )
+                success = True
+            except Exception as exc:
+                logger.warning(
+                    "Image generation failed for %s: %s",
+                    spec.filename,
+                    exc,
+                )
+                replacement_md = (
+                    f"\n> **[IMAGE GENERATION FAILED]** {spec.caption}\n"
+                    f"> **Alt:** {spec.alt}\n"
+                    f"> **Prompt:** {spec.prompt}\n"
+                    f"> **Error:** {exc}\n"
+                )
+        else:
+            replacement_md = (
+                f"\n![{spec.alt}]"
+                f"({storage_service.asset_url(job_id, spec.filename)})\n"
+                f"*{spec.caption}*\n"
+            )
+            success = True
+
+        await emit_event(
+            "thought",
+            {
+                "message": (
+                    f"Image generated: {spec.alt}"
+                    if success
+                    else f"Image generation failed: {spec.alt}"
+                )
+            },
+        )
+        return {
+            "image_results": [
+                (
+                    spec.placeholder,
+                    replacement_md,
+                    success,
+                    payload.get("task_id"),
+                )
+            ]
+        }
+
+
+ImageWorkerNode = GenerateImage

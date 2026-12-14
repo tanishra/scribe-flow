@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
+from sqlalchemy import delete
 from sqlmodel import select
 
 from ..schemas.db_models import OTP
@@ -20,3 +23,10 @@ class OtpRepository(Repository):
 
     def delete(self, entry: OTP) -> None:
         self.session.delete(entry)
+
+    def delete_expired(self, before: datetime) -> int:
+        result = self.session.execute(
+            delete(OTP).where(OTP.expires_at < before)
+        )
+        self.session.commit()
+        return result.rowcount or 0

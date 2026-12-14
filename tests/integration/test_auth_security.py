@@ -17,7 +17,6 @@ SECRET_FIELDS = {
     "medium_token",
     "linkedin_access_token",
     "linkedin_urn",
-    "password_hash",
 }
 
 

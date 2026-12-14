@@ -9,6 +9,7 @@ from typing import Any, Optional
 
 from sqlmodel import Session
 
+from ..ports.credentials import SecretStore
 from ..repositories.credentials import CredentialRepository
 from ..schemas.auth_models import IntegrationStatus
 from ..schemas.db_models import IntegrationCredential
@@ -27,6 +28,15 @@ _REQUIRED_CONFIG: dict[str, tuple[str, ...]] = {
 
 class CredentialError(Exception):
     """A safe, user-facing credential error."""
+
+
+secret_store: SecretStore | None = None
+
+
+def _store() -> SecretStore:
+    if secret_store is None:
+        raise CredentialError("Credential vault is not configured.")
+    return secret_store
 
 
 @dataclass(frozen=True)
@@ -87,9 +97,7 @@ def set_credential(
             continue
         merged_config[str(key)] = str(value)
 
-    from ..container import get_container
-
-    store = get_container().secret_store
+    store = _store()
     try:
         ciphertext, version = store.encrypt(secret)
         encrypted_refresh = (
@@ -211,9 +219,7 @@ def resolve(
         raise CredentialError(f"{provider} credentials have expired. Reconnect the integration.")
 
     try:
-        from ..container import get_container
-
-        secret = get_container().secret_store.decrypt(
+        secret = _store().decrypt(
             credential.encrypted_secret,
             credential.key_version,
         )

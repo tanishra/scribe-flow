@@ -101,9 +101,10 @@ def build_container(settings: Settings | None = None) -> Container:
         secret_store=KMSStore(),
         linkedin=linkedin_api,
     )
-    from .services import payment_service
+    from .services import credential_service, payment_service
 
     payment_service.gateway = container.payments
+    credential_service.secret_store = container.secret_store
     return container
 
 
