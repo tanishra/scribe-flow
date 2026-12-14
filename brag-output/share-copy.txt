@@ -1,1 +1,0 @@
-AuthoGraph AI turns one topic into a researched, edited, evaluated, and publishable technical article — with durable jobs, exact-once credits, and an observable LangGraph pipeline. Built with FastAPI, Postgres, Redis, and OpenTelemetry.

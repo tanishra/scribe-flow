@@ -136,14 +136,6 @@ not part of the portfolio release.
 - Jaeger received `authograph-api` and `authograph-worker` services and a real
   API request trace matching its JSON log `trace_id`.
 
-## Demo assets
-
-- Screenshots: `docs/assets/screenshots/*.jpeg` (captured from the running
-  React app with seeded demo data).
-- Product film: `brag-output/brag.mp4` (20s, 1920×1080) with poster
-  `brag-output/brag.jpg` and `brag-output/share-copy.txt`.
-- Source composition: `brag-output/composition/`.
-
 ## CI
 
 - CI workflow covers lint, Bandit, Gitleaks, architecture, typecheck, migrations,
