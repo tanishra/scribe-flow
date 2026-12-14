@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any, Awaitable, Callable
 
 from sqlmodel import Session
@@ -10,6 +9,7 @@ from sqlmodel import Session
 from ...schemas.db_models import User
 from ...services import credential_service
 from ...services.logging_service import logger
+from ...utils.time import utcnow
 
 _SECRET_FIELDS = {
     "devto_api_key": "devto",
@@ -55,7 +55,7 @@ class UpdateProfile:
         for key, value in update_data.items():
             setattr(self.user, key, value)
 
-        self.user.updated_at = datetime.utcnow()
+        self.user.updated_at = utcnow()
         self.session.add(self.user)
         self.session.commit()
         self.session.refresh(self.user)

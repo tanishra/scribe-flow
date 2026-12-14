@@ -4,7 +4,7 @@ import hmac
 import secrets
 import smtplib
 import string
-from datetime import datetime, timedelta
+from datetime import timedelta
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from typing import Optional
@@ -20,6 +20,7 @@ from ..schemas.db_models import User
 from ..services import credential_service
 from ..services.logging_service import logger
 from ..settings import get_settings
+from ..utils.time import utcnow
 
 settings = get_settings()
 
@@ -79,7 +80,7 @@ def build_admin_user_out(user: User, session: Session) -> AdminUserOut:
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     to_encode = data.copy()
-    expire = datetime.utcnow() + (
+    expire = utcnow() + (
         expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     )
     to_encode.update({"exp": expire})
@@ -94,7 +95,7 @@ def decode_access_token(token: str):
 
 def create_stream_token(job_id: str, user_id: int) -> str:
     """Short-lived token for SSE clients that cannot send cookie headers."""
-    expire = datetime.utcnow() + timedelta(minutes=STREAM_TOKEN_EXPIRE_MINUTES)
+    expire = utcnow() + timedelta(minutes=STREAM_TOKEN_EXPIRE_MINUTES)
     return jwt.encode(
         {
             "sub": str(user_id),

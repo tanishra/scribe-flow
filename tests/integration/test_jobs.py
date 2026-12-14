@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timedelta
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -12,6 +12,7 @@ from app.ports.queue import QueueUnavailable
 from app.schemas.db_models import Blog, Job, User
 from app.services import generation_service, job_service
 from app.services.generation_service import GenerationOutput
+from app.utils.time import utcnow
 from tests.fakes import InMemoryEventBus
 from tests.helpers import auth_headers, create_user
 from workers import generation_worker, reaper
@@ -284,9 +285,9 @@ async def test_reaper_requeues_stale_job(monkeypatch) -> None:
     with next(get_session()) as session:
         job_service.mark_running(session, job_id, "dead-worker")
         job = session.get(Job, job_id)
-        job.heartbeat_at = datetime.utcnow() - timedelta(minutes=10)
+        job.heartbeat_at = utcnow() - timedelta(minutes=10)
         job.locked_at = job.heartbeat_at
-        job.timeout_at = datetime.utcnow() + timedelta(minutes=10)
+        job.timeout_at = utcnow() + timedelta(minutes=10)
         session.add(job)
         session.commit()
 
@@ -319,8 +320,8 @@ async def test_reaper_times_out_stuck_job(monkeypatch) -> None:
     with next(get_session()) as session:
         job_service.mark_running(session, job_id, "stuck-worker")
         job = session.get(Job, job_id)
-        job.timeout_at = datetime.utcnow() - timedelta(seconds=1)
-        job.heartbeat_at = datetime.utcnow()
+        job.timeout_at = utcnow() - timedelta(seconds=1)
+        job.heartbeat_at = utcnow()
         session.add(job)
         session.commit()
 
@@ -352,8 +353,8 @@ async def test_reaper_fails_after_max_attempts(monkeypatch) -> None:
         session.commit()
         job_service.mark_running(session, job_id, "dead-worker")
         job = session.get(Job, job_id)
-        job.heartbeat_at = datetime.utcnow() - timedelta(minutes=10)
-        job.timeout_at = datetime.utcnow() + timedelta(minutes=10)
+        job.heartbeat_at = utcnow() - timedelta(minutes=10)
+        job.timeout_at = utcnow() + timedelta(minutes=10)
         session.add(job)
         session.commit()
 
@@ -380,7 +381,7 @@ async def test_reaper_recovers_a_lost_queued_job(monkeypatch) -> None:
     job_id = _make_job(user)
     with next(get_session()) as session:
         job = session.get(Job, job_id)
-        job.updated_at = datetime.utcnow() - timedelta(minutes=5)
+        job.updated_at = utcnow() - timedelta(minutes=5)
         job.next_retry_at = None
         session.add(job)
         session.commit()

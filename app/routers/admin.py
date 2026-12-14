@@ -17,6 +17,7 @@ from ..services import audit_service, job_service, session_service, storage_serv
 from ..services.auth_service import build_admin_user_out
 from ..services.credit_service import CreditError
 from ..services.credit_service import credit_service as credit_svc
+from ..utils.time import utcnow
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -45,7 +46,7 @@ async def list_transactions(session: Session = Depends(get_session), _ = Depends
 @router.get("/analytics/growth")
 async def get_growth_data(session: Session = Depends(get_session), _ = Depends(check_admin)):
     growth = []
-    now = datetime.utcnow()
+    now = utcnow()
     for i in range(6, -1, -1):
         target_date = (now - timedelta(days=i)).date()
         # end_of_day is the start of the NEXT day
@@ -187,7 +188,7 @@ async def update_blog_status(
 
     previous = db_blog.status
     db_blog.status = status
-    db_blog.updated_at = datetime.utcnow()
+    db_blog.updated_at = utcnow()
     session.add(db_blog)
     audit_service.record(
         session,

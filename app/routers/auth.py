@@ -1,6 +1,6 @@
 import io
 import uuid
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
 from PIL import Image, UnidentifiedImageError
@@ -35,6 +35,7 @@ from ..services.auth_service import (
     verify_otp_code,
 )
 from ..services.credit_service import credit_service
+from ..utils.time import utcnow
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -97,7 +98,7 @@ async def send_otp(
     payload: OTPRequest,
     session: Session = Depends(get_session),
 ):
-    now = datetime.utcnow()
+    now = utcnow()
     identifier = payload.identifier.strip().lower()
     existing_otp = OtpRepository(session).get(identifier)
 
@@ -152,7 +153,7 @@ def verify_otp(
     if not otp_entry:
         raise HTTPException(status_code=400, detail="Invalid or expired OTP.")
 
-    if datetime.utcnow() > otp_entry.expires_at:
+    if utcnow() > otp_entry.expires_at:
         session.delete(otp_entry)
         session.commit()
         raise HTTPException(status_code=400, detail="Invalid or expired OTP.")

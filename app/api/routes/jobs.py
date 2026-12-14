@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 from dataclasses import asdict
-from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
@@ -26,6 +25,7 @@ from ...services.auth_service import decode_stream_token
 from ...services.credit_service import InsufficientCredits
 from ...services.logging_service import logger
 from ...settings import get_settings
+from ...utils.time import utcnow
 from .. import runtime
 from ..dto import BlogRequest, JobCancelledResponse, JobCreatedResponse
 from ..helpers import get_blog
@@ -150,7 +150,7 @@ async def _event_generator(job_id: str, cursor: int, request: Request):
         if now - last_ping >= 15:
             yield (
                 "event: ping\n"
-                f"data: {json.dumps({'time': datetime.utcnow().isoformat(), 'cursor': cursor})}\n\n"
+                f"data: {json.dumps({'time': utcnow().isoformat(), 'cursor': cursor})}\n\n"
             )
             last_ping = now
 

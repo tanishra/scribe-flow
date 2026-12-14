@@ -19,6 +19,7 @@ from ..services.credit_service import (
     credit_service as credits,
 )
 from ..settings import get_settings
+from ..utils.time import utcnow
 from .logging_service import logger
 
 settings = get_settings()
@@ -158,7 +159,7 @@ def mark_running(
     ):
         return None
 
-    now = datetime.utcnow()
+    now = utcnow()
     ensure_transition(job.status, JobStatus.RUNNING)
     job.status = JobStatus.RUNNING.value
     job.attempts += 1
@@ -194,7 +195,7 @@ def heartbeat(session: Session, job_id: str, worker_id: str) -> str | None:
     if job.status != JobStatus.RUNNING.value or job.locked_by != worker_id:
         return job.status
 
-    now = datetime.utcnow()
+    now = utcnow()
     if job.timeout_at and now >= job.timeout_at:
         return JobStatus.TIMED_OUT.value
 
@@ -231,7 +232,7 @@ def mark_succeeded(
 
     credits.capture(session, job.user_id, job_id, commit=False)
     ensure_transition(job.status, JobStatus.SUCCEEDED)
-    now = datetime.utcnow()
+    now = utcnow()
     job.status = JobStatus.SUCCEEDED.value
     job.error = None
     job.locked_by = None
@@ -260,7 +261,7 @@ def mark_queued(
         return job
 
     ensure_transition(job.status, JobStatus.QUEUED)
-    now = datetime.utcnow()
+    now = utcnow()
     delay = retry_delay_seconds(job.attempts) if delay_seconds is None else delay_seconds
     job.status = JobStatus.QUEUED.value
     job.error = error
@@ -298,7 +299,7 @@ def mark_failed(
 
     credits.release(session, job.user_id, job_id, commit=False)
     ensure_transition(job.status, JobStatus.FAILED)
-    now = datetime.utcnow()
+    now = utcnow()
     job.status = JobStatus.FAILED.value
     job.error = error
     job.locked_by = None
@@ -334,7 +335,7 @@ def mark_timed_out(
 
     credits.release(session, job.user_id, job_id, commit=False)
     ensure_transition(job.status, JobStatus.TIMED_OUT)
-    now = datetime.utcnow()
+    now = utcnow()
     error = f"Generation timed out after {settings.job_timeout_seconds} seconds."
     job.status = JobStatus.TIMED_OUT.value
     job.error = error
@@ -367,7 +368,7 @@ def cancel_job(session: Session, job_id: str, reason: str = "Cancelled by user."
 
     credits.release(session, job.user_id, job_id, commit=False)
     ensure_transition(job.status, JobStatus.CANCELLED)
-    now = datetime.utcnow()
+    now = utcnow()
     job.status = JobStatus.CANCELLED.value
     job.error = reason
     job.cancel_requested_at = now
@@ -399,7 +400,7 @@ def reap_stale(
     stale_seconds: Optional[int] = None,
 ) -> list[ReapAction]:
     """Requeue stale/heartbeat-lost jobs, recover queued jobs, and time out runners."""
-    now = now or datetime.utcnow()
+    now = now or utcnow()
     stale_after = stale_seconds or settings.job_stale_seconds
     actions: list[ReapAction] = []
 

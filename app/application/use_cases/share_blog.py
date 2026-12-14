@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-
 from sqlmodel import Session
 
 from ...repositories.unit_of_work import UnitOfWork
 from ...schemas.db_models import Blog
 from ...settings import get_settings
+from ...utils.time import utcnow
 from ..dto import ShareResult
 
 
@@ -20,7 +19,7 @@ class ShareBlog:
     def execute(self, blog: Blog, *, shared: bool) -> ShareResult:
         uow = UnitOfWork.from_session(self.session)
         blog.is_public = shared
-        blog.shared_at = datetime.utcnow() if shared else None
+        blog.shared_at = utcnow() if shared else None
         uow.blogs.add(blog)
         uow.assets.set_visibility(
             blog.job_id,
