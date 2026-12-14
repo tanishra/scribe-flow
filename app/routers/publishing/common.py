@@ -82,6 +82,7 @@ async def publish(
             session,
             get_container().publishers,
             credential=credential,
+            moderation=get_container().moderation,
         ).execute(
             provider,
             db_blog,

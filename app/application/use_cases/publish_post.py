@@ -10,6 +10,7 @@ from ...ports.publishers import PublicationRequest, PublisherRegistry
 from ...repositories.publications import PublicationRepository
 from ...schemas.db_models import Blog
 from ...services.credential_service import ResolvedCredential
+from ...services.moderation_service import ModerationService
 from ...settings import get_settings
 from ..dto import PublishResult
 from ..errors import ApplicationError
@@ -22,11 +23,13 @@ class PublishPost:
         publishers: PublisherRegistry,
         *,
         credential: ResolvedCredential,
+        moderation: ModerationService | None = None,
     ) -> None:
         self.session = session
         self.publishers = publishers
         self.settings = get_settings()
         self.credential = credential
+        self.moderation = moderation
 
     async def execute(
         self,
@@ -37,6 +40,13 @@ class PublishPost:
         title: str | None = None,
         existing_url: str | None = None,
     ) -> PublishResult:
+        if self.moderation:
+            report = await self.moderation.scan(content)
+            if report.flagged:
+                raise ApplicationError(
+                    "This article did not pass the moderation/PII gate."
+                )
+
         if self.settings.enforce_citation_gate and blog.quality_json:
             try:
                 quality = json.loads(blog.quality_json)
@@ -53,6 +63,12 @@ class PublishPost:
                 raise ApplicationError(
                     "This article has unsupported claims. Repair citations "
                     "before publishing."
+                )
+            originality = float(quality.get("originality", 0.0))
+            if originality > self.settings.originality_threshold:
+                raise ApplicationError(
+                    "This article has too much overlap with its sources. "
+                    "Review originality before publishing."
                 )
 
         request = PublicationRequest(

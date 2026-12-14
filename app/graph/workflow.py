@@ -46,7 +46,10 @@ def create_workflow(container, checkpointer=None):
         url_checker=container.url_checker,
     )
     reducer = ReducerNode(container.llm, container.ids, settings=settings)
-    image_worker = ImageWorkerNode(container.image_generator)
+    image_worker = ImageWorkerNode(
+        container.image_generator,
+        settings=settings,
+    )
 
     # --- Reducer Subgraph (Optimized with Fanout) ---
     reducer_graph = StateGraph(State)

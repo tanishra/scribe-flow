@@ -13,12 +13,14 @@ from .audit import AuditRepository
 from .blogs import BlogRepository
 from .credentials import CredentialRepository
 from .credits import CreditRepository
+from .evals import EvalRepository
 from .feedback import FeedbackRepository
 from .jobs import JobRepository
 from .otp import OtpRepository
 from .payments import PaymentRepository
 from .publications import PublicationRepository
 from .sessions import SessionRepository
+from .usage import UsageRepository
 from .users import UserRepository
 
 
@@ -49,6 +51,8 @@ class UnitOfWork:
         self.publications = PublicationRepository(session)
         self.payments = PaymentRepository(session)
         self.feedback = FeedbackRepository(session)
+        self.usage = UsageRepository(session)
+        self.evals = EvalRepository(session)
         self.sessions = SessionRepository(session)
         self.audit = AuditRepository(session)
         self.credentials = CredentialRepository(session)

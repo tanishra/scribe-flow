@@ -26,7 +26,7 @@ class ReducerNode:
         self.ids = ids
         self.settings = settings or get_settings()
         self.merge = MergeContent()
-        self.decide = DecideImages(llm, ids)
+        self.decide = DecideImages(llm, ids, settings=self.settings)
         self.finalize = FinalizeSeo(llm, settings=self.settings)
 
     async def merge_content(self, state: State) -> dict:

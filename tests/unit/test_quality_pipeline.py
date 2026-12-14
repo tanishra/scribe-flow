@@ -232,3 +232,35 @@ async def test_publishing_gate_blocks_unsupported_open_book_claims() -> None:
 
     with pytest.raises(ApplicationError):
         await use_case.execute("devto", blog, "body")
+
+
+@pytest.mark.asyncio
+async def test_image_plan_respects_the_job_image_budget(monkeypatch) -> None:
+    from app.nodes.reducer.decide_images import DecideImages
+    from app.schemas.models import ImageDecision, ImageDecisionList
+    from app.settings import get_settings
+    from tests.fakes import FakeLLM, SequentialIds
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "job_image_budget", 3)
+    decisions = [
+        ImageDecision(
+            task_id=1,
+            placeholder=f"[[IMAGE_{index}]]",
+            filename=f"image-{index}.png",
+            alt="diagram",
+            caption="caption",
+            prompt="draw",
+        )
+        for index in range(1, 6)
+    ]
+    llm = FakeLLM(
+        structured={ImageDecisionList: ImageDecisionList(decisions=decisions)}
+    )
+    result = await DecideImages(
+        llm,
+        SequentialIds("img"),
+        settings=settings,
+    )({"plan": _plan(), "edited_md": "body"})
+
+    assert len(result["image_specs"]) == 3

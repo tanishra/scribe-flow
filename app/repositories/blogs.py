@@ -49,6 +49,21 @@ class BlogRepository(Repository):
             statement = statement.limit(limit)
         return list(self.session.exec(statement).all())
 
+    def list_recent_completed(
+        self,
+        *,
+        limit: int = 10,
+        since: Optional[datetime] = None,
+    ) -> list[Blog]:
+        statement = select(Blog).where(Blog.status == "completed")
+        if since is not None:
+            statement = statement.where(Blog.created_at >= since)
+        return list(
+            self.session.exec(
+                statement.order_by(Blog.created_at.desc()).limit(limit)
+            ).all()
+        )
+
     def list_old_drafts(
         self,
         cutoff: datetime,

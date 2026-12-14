@@ -86,7 +86,15 @@ class Settings(BaseSettings):
     # AI providers
     openai_api_key: str | None = None
     openai_model: str = "gpt-4o-mini"
+    openai_cheap_model: str = "gpt-4o-mini"
     openai_fallback_model: str = "gpt-4.1-mini"
+    openai_ab_model: str | None = None
+    enable_model_ab: bool = False
+    image_model: str = "gemini-2.5-flash-image"
+    image_cost_usd: float = 0.04
+    moderation_model: str = "omni-moderation-latest"
+    job_image_budget: int = 3
+    originality_threshold: float = 0.5
     google_api_key: str | None = None
     tavily_api_key: str | None = None
 
@@ -247,6 +255,8 @@ class Settings(BaseSettings):
             "editor_max_repairs",
             "editor_word_tolerance",
             "url_check_timeout_seconds",
+            "job_image_budget",
+            "originality_threshold",
         )
         for name in positive_graph_settings:
             if getattr(self, name) <= 0:

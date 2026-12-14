@@ -1,5 +1,6 @@
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from ..domain.llm_roles import llm_role
 from ..ports.events import emit_event
 from ..ports.llm import LLM
 from ..prompts.templates import ORCHESTRATION_PROMPT
@@ -29,20 +30,21 @@ class OrchestratorNode:
             },
         )
 
-        plan = await planner.ainvoke(
-            [
-                SystemMessage(content=ORCHESTRATION_PROMPT),
-                HumanMessage(
-                    content=(
-                        f"Topic: {payload.topic}\n"
-                        f"Requested Tone: {requested_tone}\n"
-                        f"Mode: {mode}\n"
-                        f"Evidence (ONLY use for fresh claims; may be empty):"
-                        f"{[e.model_dump() for e in evidence][:16]}"
-                    )
-                ),
-            ]
-        )
+        with llm_role("planner"):
+            plan = await planner.ainvoke(
+                [
+                    SystemMessage(content=ORCHESTRATION_PROMPT),
+                    HumanMessage(
+                        content=(
+                            f"Topic: {payload.topic}\n"
+                            f"Requested Tone: {requested_tone}\n"
+                            f"Mode: {mode}\n"
+                            f"Evidence (ONLY use for fresh claims; may be empty):"
+                            f"{[e.model_dump() for e in evidence][:16]}"
+                        )
+                    ),
+                ]
+            )
         # Ensure the plan object carries the requested tone forward
         plan.tone = requested_tone
         logger.info(f"Plan generated: '{plan.blog_title}' with {len(plan.tasks)} tasks.")

@@ -29,6 +29,9 @@ class OutlineApprovalRequired(RuntimeError):
 
 @dataclass
 class GenerationOutput:
+    job_id: str = ""
+    latency_ms: int = 0
+    variant: str = "control"
     plan: Any = None
     evidence: list[Any] = field(default_factory=list)
     image_specs: list[Any] = field(default_factory=list)
@@ -82,6 +85,7 @@ async def execute_generation(
         raise OutlineApprovalRequired(final_state["__interrupt__"])
 
     output = GenerationOutput(
+        job_id=job_id,
         plan=final_state.get("plan"),
         evidence=final_state.get("evidence", []),
         image_specs=final_state.get("image_specs", []),

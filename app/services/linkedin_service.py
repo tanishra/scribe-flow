@@ -1,5 +1,6 @@
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from ..domain.llm_roles import llm_role
 from ..ports.llm import LLM
 
 
@@ -44,5 +45,6 @@ class LinkedInService:
             HumanMessage(content=prompt)
         ]
         
-        response = await llm.ainvoke(messages)
+        with llm_role("teaser"):
+            response = await llm.ainvoke(messages)
         return response.content

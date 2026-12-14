@@ -17,6 +17,7 @@ from .adapters.ids import UuidGenerator
 from .adapters.kms_store import KMSStore
 from .adapters.linkedin import LinkedInAPI
 from .adapters.openai_llm import OpenAILLM
+from .adapters.openai_moderation import OpenAIModeration
 from .adapters.publishers import (
     DevToPublisher,
     HashnodePublisher,
@@ -37,6 +38,7 @@ from .ports.payments import PaymentGateway
 from .ports.publishers import PublisherRegistry
 from .ports.queue import Queue
 from .ports.search import Search
+from .services.moderation_service import ModerationService
 from .settings import Settings, get_settings
 
 
@@ -55,6 +57,7 @@ class Container:
     secret_store: SecretStore
     linkedin: LinkedInAPI
     url_checker: Any
+    moderation: Any
     _storage: Any = field(default=None, repr=False)
 
     @property
@@ -88,7 +91,11 @@ def build_container(settings: Settings | None = None) -> Container:
         clock=SystemClock(),
         ids=UuidGenerator(),
         llm=FallbackLLM(
-            OpenAILLM(resolved, model=resolved.openai_model),
+            OpenAILLM(
+                resolved,
+                model=resolved.openai_model,
+                cheap_model=resolved.openai_cheap_model,
+            ),
             OpenAILLM(resolved, model=resolved.openai_fallback_model),
         ),
         search=TavilySearch(),
@@ -107,6 +114,7 @@ def build_container(settings: Settings | None = None) -> Container:
         secret_store=KMSStore(),
         linkedin=linkedin_api,
         url_checker=default_url_checker,
+        moderation=ModerationService(OpenAIModeration(resolved)),
     )
     from .services import credential_service, payment_service
 

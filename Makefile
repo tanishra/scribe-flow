@@ -9,7 +9,7 @@ install-dev:
 	pre-commit install
 
 lint:
-	ruff check app tests scripts
+	ruff check app tests scripts evals
 
 architecture:
 	lint-imports
@@ -40,6 +40,12 @@ migrate:
 
 checkpoints:
 	python scripts/setup_checkpoints.py
+
+evals:
+	python evals/run_eval.py --fake --check
+
+review-sample:
+	python scripts/sample_reviews.py
 
 seed:
 	python scripts/seed_dev.py

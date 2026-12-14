@@ -51,7 +51,10 @@ class QualityReport(BaseModel):
     citation: CitationReport = Field(default_factory=CitationReport)
     citation_coverage_target: float = 0.9
     reading_ease: float = 0.0
+    originality: float = 0.0
+    originality_threshold: float = 0.5
     tone: str = ""
+    pii_findings: List[str] = Field(default_factory=list)
     issues: List[QualityIssue] = Field(default_factory=list)
     editor_attempts: int = 0
 

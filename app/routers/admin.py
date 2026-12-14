@@ -8,8 +8,10 @@ from ..database import get_session
 from ..dependencies import get_current_user
 from ..modules.admin import GetAdminStats
 from ..repositories.blogs import BlogRepository
+from ..repositories.evals import EvalRepository
 from ..repositories.feedback import FeedbackRepository
 from ..repositories.payments import PaymentRepository
+from ..repositories.usage import UsageRepository
 from ..repositories.users import UserRepository
 from ..schemas.auth_models import AdminUserOut
 from ..schemas.db_models import AuditLog, Feedback, User
@@ -232,3 +234,74 @@ async def list_audit_log(
 @router.get("/feedback", response_model=List[Feedback])
 async def list_feedback(session: Session = Depends(get_session), _ = Depends(check_admin)):
     return FeedbackRepository(session).list_newest()
+
+
+@router.get("/usage")
+async def usage_summary(
+    session: Session = Depends(get_session),
+    _: User = Depends(check_admin),
+):
+    """Cost and token totals for the admin cost dashboard."""
+    repo = UsageRepository(session)
+    return {
+        "total_cost_usd": repo.total_cost(),
+        "by_model": [
+            {
+                "provider": provider,
+                "model": model,
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
+                "cost_usd": cost,
+            }
+            for provider, model, input_tokens, output_tokens, cost in (
+                repo.totals_by_model()
+            )
+        ],
+        "by_plan": [
+            {"plan": plan, "cost_usd": cost}
+            for plan, cost in repo.totals_by_plan()
+        ],
+        "by_user": [
+            {"user_id": user_id, "cost_usd": cost}
+            for user_id, cost in repo.totals_by_user()
+        ],
+        "recent": [
+            {
+                "job_id": event.job_id,
+                "user_id": event.user_id,
+                "provider": event.provider,
+                "model": event.model,
+                "operation": event.operation,
+                "input_tokens": event.input_tokens,
+                "output_tokens": event.output_tokens,
+                "image_count": event.image_count,
+                "cost_usd": event.estimated_cost_usd,
+                "variant": event.variant,
+            }
+            for event in repo.list_recent(limit=100)
+        ],
+    }
+
+
+@router.get("/evals")
+async def eval_summary(
+    session: Session = Depends(get_session),
+    _: User = Depends(check_admin),
+):
+    """Recent eval runs for the admin quality dashboard."""
+    runs = EvalRepository(session).list_recent(limit=200)
+    return [
+        {
+            "run_id": run.run_id,
+            "topic_id": run.topic_id,
+            "mode": run.mode,
+            "status": run.status,
+            "judge_score": run.judge_score,
+            "latency_ms": run.latency_ms,
+            "cost_usd": run.cost_usd,
+            "variant": run.variant,
+            "metrics": run.metrics_json,
+            "created_at": run.created_at,
+        }
+        for run in runs
+    ]

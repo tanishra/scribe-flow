@@ -7,6 +7,8 @@ from typing import Any, Sequence
 from pydantic import BaseModel
 
 from ..domain.budgets import charge
+from ..domain.llm_roles import current_llm_role, current_variant
+from ..domain.usage import record_usage
 from ..ports.llm import LLMResponse
 from ..services.logging_service import logger
 from ..settings import Settings, get_settings
@@ -44,10 +46,24 @@ class OpenAILLM:
         settings: Settings | None = None,
         *,
         model: str | None = None,
+        cheap_model: str | None = None,
     ) -> None:
         self.settings = settings or get_settings()
         self.model = model or self.settings.openai_model
-        self._instance: Any = None
+        self.cheap_model = cheap_model or self.settings.openai_cheap_model
+        self._instances: dict[str, Any] = {}
+
+    def model_for_role(self, role: str) -> str:
+        if (
+            self.settings.enable_model_ab
+            and self.settings.openai_ab_model
+            and role in {"writer", "editor"}
+            and current_variant() == "variant"
+        ):
+            return self.settings.openai_ab_model
+        if role in {"router", "seo", "teaser", "outline"}:
+            return self.cheap_model
+        return self.model
 
     def _charge_usage(self, response: Any) -> None:
         usage = getattr(response, "usage_metadata", None) or {}
@@ -63,18 +79,27 @@ class OpenAILLM:
             + output_tokens / 1000 * self.settings.llm_output_cost_per_1k
         )
         charge(total_tokens, cost)
+        record_usage(
+            provider="openai",
+            model=self.model_for_role(current_llm_role()),
+            operation=current_llm_role(),
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            estimated_cost_usd=cost,
+        )
 
     def _client(self) -> Any:
-        if self._instance is not None:
-            return self._instance
+        model = self.model_for_role(current_llm_role())
+        if model in self._instances:
+            return self._instances[model]
         api_key = self.settings.openai_api_key
         if not api_key:
             raise RuntimeError("OPENAI_API_KEY is not set.")
         from langchain_openai import ChatOpenAI
 
-        logger.debug("Initializing ChatOpenAI with model: %s", self.model)
-        self._instance = ChatOpenAI(model=self.model, api_key=api_key)
-        return self._instance
+        logger.debug("Initializing ChatOpenAI with model: %s", model)
+        self._instances[model] = ChatOpenAI(model=model, api_key=api_key)
+        return self._instances[model]
 
     async def ainvoke(self, messages: Sequence[Any]) -> LLMResponse:
         response = await self._client().ainvoke(messages)
