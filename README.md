@@ -25,13 +25,12 @@
 
 | You want to… | Go to |
 |---|---|
-| See the app | [Demo video](brag-output/brag.mp4) · [Screenshots](#screenshots) |
+| Run it locally | [Quick Start](#quick-start) |
 | Run it locally | [Quick Start](#quick-start) |
 | Understand the design | [Architecture](docs/architecture.md) |
 | Verify the claims | [Verification report](docs/verification.md) |
 | Review the security posture | [Final security review](docs/final-security-review.md) |
 | Record a demo | [Demo script](docs/demo-script.md) |
-| See the product scope | [Portfolio status](docs/portfolio-status.md) |
 
 ## What can AuthoGraph do?
 
@@ -58,29 +57,6 @@ Most AI demos stop at the first generated paragraph. AuthoGraph keeps going:
 - **Evals as a gate** — prompt/schema drift and quality regressions fail CI before they reach users.
 - **Observable end to end** — a request, its queued job, the worker graph, and external calls share one trace.
 - **Architecture that stays teachable** — a modular monolith with ports/adapters, thin routers, use cases, repositories, and enforced import boundaries.
-
-## Demo Video
-
-<a href="brag-output/brag.mp4"><img src="brag-output/brag.jpg" alt="AuthoGraph AI demo video poster" /></a>
-
-<sub>20-second product film rendered with HyperFrames from the real UI screenshots. <a href="brag-output/brag.mp4">Open the MP4</a>.</sub>
-
-## Screenshots
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/assets/screenshots/dashboard.jpeg" alt="AuthoGraph dashboard" /><br/><sub><b>Dashboard</b> — topic, tone, and generation entry point</sub></td>
-    <td width="50%"><img src="docs/assets/screenshots/article.jpeg" alt="Generated article preview" /><br/><sub><b>Article</b> — preview, plan, evidence, images, SEO, and publishing tabs</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/assets/screenshots/history.jpeg" alt="Generation history" /><br/><sub><b>History</b> — completed generations and resume/view results</sub></td>
-    <td width="50%"><img src="docs/assets/screenshots/publishing.jpeg" alt="Publishing hub" /><br/><sub><b>Publishing Hub</b> — platform status and durable publish flow</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/assets/screenshots/profile.jpeg" alt="Profile and sessions" /><br/><sub><b>Profile</b> — identity, integration vault, and session controls</sub></td>
-    <td width="50%"><img src="docs/assets/screenshots/admin.jpeg" alt="Admin system control" /><br/><sub><b>Admin</b> — users, revenue, global feed, support, and growth</sub></td>
-  </tr>
-</table>
 
 ## Quick Start
 
@@ -210,7 +186,6 @@ Full command outputs and drill records: [`docs/verification.md`](docs/verificati
 - [SLOs](docs/slo.md)
 - [Disaster recovery](docs/dr.md)
 - [Demo script](docs/demo-script.md)
-- [Portfolio status](docs/portfolio-status.md)
 - [Runbooks](docs/runbooks/README.md)
 - [Feature flags](docs/feature-flags.md)
 - [Dependency audit](docs/dependency-audit.md)

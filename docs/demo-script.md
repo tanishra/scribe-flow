@@ -57,6 +57,5 @@ setting the `ag_access` cookie (see the README screenshot section).
 - Keep real API keys and personal data out of frame.
 - If using seeded data, the demo account is `demo@example.com` with
   `scripts/seed_dev.py`.
-- The brag video can reuse the screenshots in `docs/assets/screenshots/` and run
-  with `/brag --tone polished --format landscape --no-voice` (or `--voice` if a
-  narration pass is desired).
+- Record the browser at 1440×900 or 1920×1080 and narrate the flow live, or
+  edit the capture into a short product clip afterwards.
