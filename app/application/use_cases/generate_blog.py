@@ -14,6 +14,7 @@ from ...services import job_service
 from ...services.auth_service import create_stream_token
 from ...services.credit_service import InsufficientCredits
 from ...services.credit_service import credit_service as credits
+from ...services.moderation_service import redact_pii
 from ...settings import Settings, get_settings
 from ..dto import GenerateBlogResult
 
@@ -42,6 +43,7 @@ class GenerateBlog:
         tone: str = "Professional",
         idempotency_key: str | None = None,
     ) -> GenerateBlogResult:
+        topic = redact_pii(topic)
         if self.settings.use_durable_jobs:
             job, created = job_service.create_job(
                 self.session,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from ...domain.llm_roles import llm_role
 from ...domain.values import Slug
 from ...ports.events import emit_event
 from ...ports.llm import LLM
@@ -37,9 +38,7 @@ class FinalizeSeo:
         )
         data = FinalizeInput.model_validate(state)
         plan = data.plan
-        sections_map = {
-            task_id: content for task_id, content in data.sections
-        }
+        sections_map = {task_id: content for task_id, content in data.sections}
         image_results = data.image_results
 
         for placeholder, replacement, _success, task_id in image_results:
@@ -55,25 +54,24 @@ class FinalizeSeo:
         final_md = f"# {plan.blog_title}\n\n{body}\n"
 
         logger.info("Generating SEO metadata from the full article...")
-        fallback_keywords = ", ".join(
-            sorted({tag for task in plan.tasks for tag in task.tags})
-        )
+        fallback_keywords = ", ".join(sorted({tag for task in plan.tasks for tag in task.tags}))
         try:
             seo_llm = self.llm.with_structured_output(SEOData)
-            seo_result = await seo_llm.ainvoke(
-                [
-                    SystemMessage(content=SEO_SYSTEM),
-                    HumanMessage(
-                        content=(
-                            f"Title: {plan.blog_title}\n"
-                            f"Audience: {plan.audience}\n"
-                            f"Tone: {plan.tone}\n"
-                            f"Blog kind: {plan.blog_kind}\n\n"
-                            f"Full article:\n{body}"
-                        )
-                    ),
-                ]
-            )
+            with llm_role("seo"):
+                seo_result = await seo_llm.ainvoke(
+                    [
+                        SystemMessage(content=SEO_SYSTEM),
+                        HumanMessage(
+                            content=(
+                                f"Title: {plan.blog_title}\n"
+                                f"Audience: {plan.audience}\n"
+                                f"Tone: {plan.tone}\n"
+                                f"Blog kind: {plan.blog_kind}\n\n"
+                                f"Full article:\n{body}"
+                            )
+                        ),
+                    ]
+                )
             slug = seo_result.slug or Slug.from_text(plan.blog_title).value
             seo_data = seo_result.model_dump()
             seo_data["slug"] = Slug(slug).value

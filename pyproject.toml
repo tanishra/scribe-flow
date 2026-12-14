@@ -12,6 +12,7 @@ ignore = ["E501", "B008", "E701"]
 [tool.ruff.lint.per-file-ignores]
 "app/api.py" = ["E402"]
 "tests/conftest.py" = ["E402"]
+"evals/run_eval.py" = ["E402"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

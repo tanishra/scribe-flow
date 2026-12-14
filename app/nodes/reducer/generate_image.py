@@ -2,16 +2,24 @@
 
 from __future__ import annotations
 
+from ...domain.usage import record_usage
 from ...ports.events import emit_event
 from ...ports.images import ImageGenerator
 from ...schemas.node_io import ImageInput, ImageOutput
 from ...services import storage_service
 from ...services.logging_service import logger
+from ...settings import Settings, get_settings
 
 
 class GenerateImage:
-    def __init__(self, image_generator: ImageGenerator) -> None:
+    def __init__(
+        self,
+        image_generator: ImageGenerator,
+        *,
+        settings: Settings | None = None,
+    ) -> None:
         self.image_generator = image_generator
+        self.settings = settings or get_settings()
 
     async def __call__(self, payload: dict) -> dict:
         data = ImageInput.model_validate(payload)
@@ -41,6 +49,13 @@ class GenerateImage:
                     job_id,
                     spec.filename,
                     img_bytes,
+                )
+                record_usage(
+                    provider="gemini",
+                    model=self.settings.image_model,
+                    operation="image",
+                    image_count=1,
+                    estimated_cost_usd=self.settings.image_cost_usd,
                 )
                 logger.debug("Saved image object %s", key)
                 replacement_md = (

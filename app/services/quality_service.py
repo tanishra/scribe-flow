@@ -166,6 +166,22 @@ def citation_ids(text: str) -> list[str]:
     return _CITATION_RE.findall(text or "")
 
 
+def _shingles(text: str, size: int = 8) -> set[str]:
+    words = [word.lower() for word in _WORD_RE.findall(text or "")]
+    return {
+        " ".join(words[index : index + size])
+        for index in range(0, max(0, len(words) - size + 1))
+    }
+
+
+def originality_overlap(article: str, sources: str) -> float:
+    article_shingles = _shingles(article)
+    if not article_shingles:
+        return 0.0
+    source_shingles = _shingles(sources)
+    return len(article_shingles & source_shingles) / len(article_shingles)
+
+
 def citation_coverage(claims: list[tuple[str, list[str], bool]]) -> float:
     if not claims:
         return 1.0

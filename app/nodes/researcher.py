@@ -2,6 +2,7 @@ import asyncio
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from ..domain.llm_roles import llm_role
 from ..ports.events import emit_event
 from ..ports.llm import LLM
 from ..ports.search import Search
@@ -63,12 +64,13 @@ class ResearcherNode:
 
         # Structured output synthesis
         extractor = self.llm.with_structured_output(EvidencePack)
-        pack = await extractor.ainvoke(
-            [
-                SystemMessage(content=RESEARCH_SYSTEM),
-                HumanMessage(content=f"Raw results: {raw_results}"),
-            ]
-        )
+        with llm_role("research"):
+            pack = await extractor.ainvoke(
+                [
+                    SystemMessage(content=RESEARCH_SYSTEM),
+                    HumanMessage(content=f"Raw results: {raw_results}"),
+                ]
+            )
 
         # Deduplicate by URL
         dedup = {}

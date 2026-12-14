@@ -69,7 +69,7 @@ jobs:
           pip install -r requirements-dev.txt
 
       - name: Lint
-        run: ruff check app tests scripts
+        run: ruff check app tests scripts evals
 
       - name: Architecture
         run: lint-imports

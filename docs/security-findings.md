@@ -41,3 +41,5 @@ Source: [`Review.md`](../Review.md) §8. Update the status and add a PR link as 
 | S33 | P2 | Naive UTC timestamps and deprecated `datetime.utcnow()` | 11 | Fixed (Week 11) | `utcnow()` helper and `UTCDateTime` type decorator |
 | S34 | P1 | Graph could not resume, retry, time out, or bound cost | 12 | Fixed (Week 12) | Checkpointer, retry/timeout policies, fallback model, budgets, prompt registry |
 | S35 | P1 | Articles could repeat, miss budgets, or publish unsupported claims silently | 13 | Fixed (Week 13) | Editor pass, word/bullet checks, citation registry/liveness, quality report, publishing gate |
+| S36 | P1 | Runaway AI cost and no per-job cost visibility | 14 | Fixed (Week 14) | `usage_events`, token/image budgets, model routing, admin cost endpoints |
+| S37 | P1 | Unsafe, PII, or plagiarized content could publish | 14 | Fixed (Week 14) | Moderation/PII gate, originality overlap, citation gate |

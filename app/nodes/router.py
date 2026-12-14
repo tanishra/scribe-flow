@@ -1,5 +1,6 @@
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from ..domain.llm_roles import llm_role
 from ..ports.events import emit_event
 from ..ports.llm import LLM
 from ..prompts.templates import ROUTER_SYSTEM
@@ -23,12 +24,13 @@ class RouterNode:
         )
         
         decider = self.llm.with_structured_output(RouterDecision)
-        decision = await decider.ainvoke(
-            [
-                SystemMessage(content=ROUTER_SYSTEM),
-                HumanMessage(content=f"Topic: {topic}"),
-            ]
-        )
+        with llm_role("router"):
+            decision = await decider.ainvoke(
+                [
+                    SystemMessage(content=ROUTER_SYSTEM),
+                    HumanMessage(content=f"Topic: {topic}"),
+                ]
+            )
 
         logger.info(f"Router Decision: Mode={decision.mode}, Needs Research={decision.needs_research}")
         if decision.queries:

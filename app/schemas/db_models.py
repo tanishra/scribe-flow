@@ -241,6 +241,54 @@ class Blog(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime, index=True)
     updated_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
+class UsageEvent(SQLModel, table=True):
+    """One provider call or image generation, for cost accounting."""
+
+    __tablename__ = "usage_events"
+    __table_args__ = (
+        Index("ix_usage_events_user_created", "user_id", "created_at"),
+        Index("ix_usage_events_job_operation", "job_id", "operation"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    job_id: str = Field(index=True)
+    user_id: int = Field(index=True)
+    provider: str
+    model: str
+    operation: str
+    plan: str = Field(default="free", index=True)
+    input_tokens: int = 0
+    output_tokens: int = 0
+    image_count: int = 0
+    estimated_cost_usd: float = 0.0
+    variant: str = Field(default="control", index=True)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+
+
+class EvalRun(SQLModel, table=True):
+    """One golden-set case result."""
+
+    __tablename__ = "eval_runs"
+    __table_args__ = (
+        Index("ix_eval_runs_run_topic", "run_id", "topic_id"),
+        Index("ix_eval_runs_created", "created_at"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    run_id: str = Field(index=True)
+    topic_id: str = Field(index=True)
+    mode: str = "closed_book"
+    prompt_version: str = "v1"
+    model: str = ""
+    variant: str = "control"
+    status: str = "completed"
+    metrics_json: str = "{}"
+    judge_score: float = 0.0
+    latency_ms: int = 0
+    cost_usd: float = 0.0
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+
+
 class Transaction(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="user.id", index=True)

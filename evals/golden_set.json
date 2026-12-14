@@ -1,0 +1,574 @@
+[
+  {
+    "id": "01-db-indexes",
+    "topic": "How database indexes work",
+    "tone": "Technical",
+    "mode": "closed_book",
+    "min_words": 360,
+    "citation_target": 1.0,
+    "expected_sections": [
+      "introduction",
+      "core_concept",
+      "conclusion"
+    ],
+    "expected_sources": [],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "02-idempotency",
+    "topic": "A practical guide to idempotency keys",
+    "tone": "Technical",
+    "mode": "closed_book",
+    "min_words": 360,
+    "citation_target": 1.0,
+    "expected_sections": [
+      "introduction",
+      "implementation",
+      "conclusion"
+    ],
+    "expected_sources": [],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "03-event-driven",
+    "topic": "Event-driven architecture tradeoffs",
+    "tone": "Professional",
+    "mode": "closed_book",
+    "min_words": 360,
+    "citation_target": 1.0,
+    "expected_sections": [
+      "introduction",
+      "comparison",
+      "conclusion"
+    ],
+    "expected_sources": [],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "04-rate-limiters",
+    "topic": "How to design rate limiters",
+    "tone": "Technical",
+    "mode": "closed_book",
+    "min_words": 360,
+    "citation_target": 1.0,
+    "expected_sections": [
+      "introduction",
+      "implementation",
+      "conclusion"
+    ],
+    "expected_sources": [],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "05-zero-downtime",
+    "topic": "Zero-downtime database migrations",
+    "tone": "Technical",
+    "mode": "closed_book",
+    "min_words": 360,
+    "citation_target": 1.0,
+    "expected_sections": [
+      "introduction",
+      "implementation",
+      "conclusion"
+    ],
+    "expected_sources": [],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "06-backpressure",
+    "topic": "Backpressure in async systems",
+    "tone": "Technical",
+    "mode": "closed_book",
+    "min_words": 360,
+    "citation_target": 1.0,
+    "expected_sections": [
+      "introduction",
+      "core_concept",
+      "conclusion"
+    ],
+    "expected_sources": [],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "07-structured-logs",
+    "topic": "A guide to structured logging",
+    "tone": "Professional",
+    "mode": "closed_book",
+    "min_words": 360,
+    "citation_target": 1.0,
+    "expected_sections": [
+      "introduction",
+      "implementation",
+      "conclusion"
+    ],
+    "expected_sources": [],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "08-credit-ledgers",
+    "topic": "How credit ledgers work",
+    "tone": "Professional",
+    "mode": "closed_book",
+    "min_words": 360,
+    "citation_target": 1.0,
+    "expected_sections": [
+      "introduction",
+      "core_concept",
+      "conclusion"
+    ],
+    "expected_sources": [],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "09-job-queues",
+    "topic": "Designing a durable job queue",
+    "tone": "Technical",
+    "mode": "closed_book",
+    "min_words": 360,
+    "citation_target": 1.0,
+    "expected_sections": [
+      "introduction",
+      "implementation",
+      "conclusion"
+    ],
+    "expected_sources": [],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "10-api-caching",
+    "topic": "Caching strategies for APIs",
+    "tone": "Professional",
+    "mode": "closed_book",
+    "min_words": 360,
+    "citation_target": 1.0,
+    "expected_sections": [
+      "introduction",
+      "comparison",
+      "conclusion"
+    ],
+    "expected_sources": [],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "11-ai-assistants",
+    "topic": "AI coding assistants in 2026",
+    "tone": "Professional",
+    "mode": "hybrid",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "comparison",
+      "conclusion"
+    ],
+    "expected_sources": [
+      "github.com",
+      "openai.com"
+    ],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "12-postgres-17",
+    "topic": "Postgres 17 features for production",
+    "tone": "Technical",
+    "mode": "hybrid",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "implementation",
+      "conclusion"
+    ],
+    "expected_sources": [
+      "postgresql.org"
+    ],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "13-otel",
+    "topic": "OpenTelemetry adoption patterns",
+    "tone": "Technical",
+    "mode": "hybrid",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "implementation",
+      "conclusion"
+    ],
+    "expected_sources": [
+      "opentelemetry.io"
+    ],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "14-r2-vs-s3",
+    "topic": "Cloudflare R2 vs S3",
+    "tone": "Technical",
+    "mode": "hybrid",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "comparison",
+      "conclusion"
+    ],
+    "expected_sources": [
+      "developers.cloudflare.com",
+      "aws.amazon.com"
+    ],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "15-oauth21",
+    "topic": "OAuth 2.1 changes",
+    "tone": "Technical",
+    "mode": "hybrid",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "implementation",
+      "conclusion"
+    ],
+    "expected_sources": [
+      "oauth.net"
+    ],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "16-vector-db",
+    "topic": "Vector database selection",
+    "tone": "Technical",
+    "mode": "hybrid",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "comparison",
+      "conclusion"
+    ],
+    "expected_sources": [
+      "github.com"
+    ],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "17-platform-eng",
+    "topic": "Platform engineering in 2026",
+    "tone": "Professional",
+    "mode": "hybrid",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "core_concept",
+      "conclusion"
+    ],
+    "expected_sources": [],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "18-passkeys",
+    "topic": "Passkeys adoption",
+    "tone": "Technical",
+    "mode": "hybrid",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "implementation",
+      "conclusion"
+    ],
+    "expected_sources": [
+      "fidoalliance.org"
+    ],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "19-finops-ai",
+    "topic": "FinOps for AI products",
+    "tone": "Professional",
+    "mode": "hybrid",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "core_concept",
+      "conclusion"
+    ],
+    "expected_sources": [],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "20-python-supply-chain",
+    "topic": "Supply chain security for Python",
+    "tone": "Technical",
+    "mode": "hybrid",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "implementation",
+      "conclusion"
+    ],
+    "expected_sources": [
+      "pypi.org"
+    ],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "21-ai-regulation",
+    "topic": "AI regulation updates 2026",
+    "tone": "Professional",
+    "mode": "open_book",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "core_concept",
+      "conclusion"
+    ],
+    "expected_sources": [
+      "europa.eu",
+      "ftc.gov"
+    ],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "22-cloud-outages",
+    "topic": "Major cloud outages in 2026",
+    "tone": "Professional",
+    "mode": "open_book",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "core_concept",
+      "conclusion"
+    ],
+    "expected_sources": [
+      "status.cloud.google.com",
+      "aws.amazon.com"
+    ],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "23-rust-infra",
+    "topic": "Rust adoption in infrastructure",
+    "tone": "Technical",
+    "mode": "open_book",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "core_concept",
+      "conclusion"
+    ],
+    "expected_sources": [
+      "rust-lang.org"
+    ],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "24-open-llms",
+    "topic": "Open-source LLM releases in 2026",
+    "tone": "Technical",
+    "mode": "open_book",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "core_concept",
+      "conclusion"
+    ],
+    "expected_sources": [
+      "huggingface.co"
+    ],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "25-chip-supply",
+    "topic": "Global chip supply chain in 2026",
+    "tone": "Professional",
+    "mode": "open_book",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "core_concept",
+      "conclusion"
+    ],
+    "expected_sources": [],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "26-remote-work",
+    "topic": "Remote work policy trends in 2026",
+    "tone": "Professional",
+    "mode": "open_book",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "core_concept",
+      "conclusion"
+    ],
+    "expected_sources": [],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "27-cyber-incidents",
+    "topic": "Cybersecurity incidents in 2026",
+    "tone": "Professional",
+    "mode": "open_book",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "core_concept",
+      "conclusion"
+    ],
+    "expected_sources": [
+      "cisa.gov"
+    ],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "28-climate-funding",
+    "topic": "Climate tech funding in 2026",
+    "tone": "Professional",
+    "mode": "open_book",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "core_concept",
+      "conclusion"
+    ],
+    "expected_sources": [],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "29-healthcare-ai",
+    "topic": "Healthcare AI approvals in 2026",
+    "tone": "Professional",
+    "mode": "open_book",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "core_concept",
+      "conclusion"
+    ],
+    "expected_sources": [
+      "fda.gov"
+    ],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  },
+  {
+    "id": "30-hiring-market",
+    "topic": "Developer hiring market in 2026",
+    "tone": "Professional",
+    "mode": "open_book",
+    "min_words": 360,
+    "citation_target": 0.9,
+    "expected_sections": [
+      "introduction",
+      "core_concept",
+      "conclusion"
+    ],
+    "expected_sources": [],
+    "forbidden_terms": [
+      "guaranteed returns",
+      "miracle cure"
+    ]
+  }
+]

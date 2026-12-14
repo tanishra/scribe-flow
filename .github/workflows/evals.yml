@@ -1,0 +1,48 @@
+name: Evals
+
+on:
+  pull_request:
+    paths:
+      - "app/prompts/**"
+      - "app/nodes/**"
+      - "app/graph/**"
+      - "app/services/quality_service.py"
+      - "app/services/citation_service.py"
+      - "evals/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ENVIRONMENT: test
+      SECRET_KEY: ci-test-secret-key-that-is-long-enough
+      ENCRYPTION_KEY: CHjIdjIftqEzQyay3N79-0UdP3eOLgQQCFmR4g-eatI=
+      DATABASE_URL: sqlite:///evals.db
+      ALLOWED_ORIGINS: http://testserver
+      PUBLIC_APP_URL: http://testserver
+      PUBLIC_API_URL: http://testserver
+      ENABLE_URL_LIVENESS_CHECK: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Run offline evals
+        run: python evals/run_eval.py --fake --check

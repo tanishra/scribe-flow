@@ -10,6 +10,7 @@ import asyncio
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from ..domain.llm_roles import llm_role
 from ..ports.llm import LLM
 from ..ports.search import Search
 from ..schemas.models import ReactAction
@@ -62,14 +63,15 @@ class ReActResearch:
 
     async def _next_action(self, results: list[dict]) -> ReactAction:
         structured = self.llm.with_structured_output(ReactAction)
-        return await structured.ainvoke(
-            [
-                SystemMessage(
-                    content=(
-                        "You are a search planner. Choose one next search query "
-                        "or finish. Only search is available."
-                    )
-                ),
-                HumanMessage(content=f"Results so far: {results[:8]}"),
-            ]
-        )
+        with llm_role("research"):
+            return await structured.ainvoke(
+                [
+                    SystemMessage(
+                        content=(
+                            "You are a search planner. Choose one next search query "
+                            "or finish. Only search is available."
+                        )
+                    ),
+                    HumanMessage(content=f"Results so far: {results[:8]}"),
+                ]
+            )

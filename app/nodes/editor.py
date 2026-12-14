@@ -6,6 +6,7 @@ from typing import Awaitable, Callable
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from ..domain.llm_roles import llm_role
 from ..ports.events import emit_event
 from ..ports.llm import LLM
 from ..prompts.style import STYLE_GUIDE, TERMINOLOGY
@@ -21,6 +22,7 @@ from ..schemas.quality import (
 )
 from ..services.citation_service import CitationRegistry, check_url_liveness
 from ..services.logging_service import logger
+from ..services.moderation_service import detect_pii
 from ..services.quality_service import (
     append_missing_bullets,
     budget_bounds,
@@ -32,6 +34,7 @@ from ..services.quality_service import (
     flesch_reading_ease,
     merge_sections,
     missing_structure,
+    originality_overlap,
     remove_duplicate_sentences,
     tone_check,
     trim_to_word_budget,
@@ -173,6 +176,18 @@ class EditorNode:
                 )
             )
         duplication = duplication_score([content for _, content in edited])
+        source_text = registry.format_for_prompt()
+        originality = originality_overlap(merged, source_text)
+        if originality > self.settings.originality_threshold:
+            issues.append(
+                QualityIssue(
+                    code="originality",
+                    message=(
+                        f"Article overlap with sources is {originality:.0%}; "
+                        f"threshold is {self.settings.originality_threshold:.0%}."
+                    ),
+                )
+            )
         if duplication > self.settings.quality_duplication_threshold:
             issues.append(
                 QualityIssue(
@@ -195,6 +210,14 @@ class EditorNode:
 
         _tone_ok, tone_issues = tone_check(data.plan.tone, merged)
         issues.extend(tone_issues)
+        pii_findings = detect_pii(merged)
+        for finding in pii_findings:
+            issues.append(
+                QualityIssue(
+                    code="pii_detected",
+                    message=f"Detected {finding} in the article.",
+                )
+            )
         quality = QualityReport(
             mode=data.mode,
             sections=section_quality,
@@ -204,7 +227,10 @@ class EditorNode:
             citation=citation,
             citation_coverage_target=self.settings.citation_coverage_target,
             reading_ease=flesch_reading_ease(merged),
+            originality=originality,
+            originality_threshold=self.settings.originality_threshold,
             tone=data.plan.tone,
+            pii_findings=pii_findings,
             issues=issues,
             editor_attempts=attempts,
         )
@@ -252,12 +278,13 @@ class EditorNode:
         )
         try:
             structured = self.llm.with_structured_output(SectionRepairResult)
-            result = await structured.ainvoke(
-                [
-                    SystemMessage(content=EDITOR_SYSTEM),
-                    HumanMessage(content=prompt),
-                ]
-            )
+            with llm_role("editor"):
+                result = await structured.ainvoke(
+                    [
+                        SystemMessage(content=EDITOR_SYSTEM),
+                        HumanMessage(content=prompt),
+                    ]
+                )
             return result.content.strip()
         except Exception as exc:
             logger.warning("Section repair failed for task %s: %s", task.id, exc)
@@ -273,23 +300,24 @@ class EditorNode:
         claims: list[CitationClaim] = []
         try:
             structured = self.llm.with_structured_output(ClaimAuditResult)
-            result = await structured.ainvoke(
-                [
-                    SystemMessage(
-                        content=(
-                            "Extract factual claims from the article. For each "
-                            "claim, list the evidence IDs that support it. A claim "
-                            "with no evidence ID is unsupported. Do not invent IDs."
-                        )
-                    ),
-                    HumanMessage(
-                        content=(
-                            f"Evidence registry:\n{registry.format_for_prompt()}\n\n"
-                            f"Article:\n{content}"
-                        )
-                    ),
-                ]
-            )
+            with llm_role("judge"):
+                result = await structured.ainvoke(
+                    [
+                        SystemMessage(
+                            content=(
+                                "Extract factual claims from the article. For each "
+                                "claim, list the evidence IDs that support it. A claim "
+                                "with no evidence ID is unsupported. Do not invent IDs."
+                            )
+                        ),
+                        HumanMessage(
+                            content=(
+                                f"Evidence registry:\n{registry.format_for_prompt()}\n\n"
+                                f"Article:\n{content}"
+                            )
+                        ),
+                    ]
+                )
             claims = result.claims
         except Exception as exc:
             logger.warning("Citation judge failed; using deterministic fallback: %s", exc)
@@ -311,9 +339,7 @@ class EditorNode:
                 valid = False
             if mode == "closed_book" and not claim.evidence_ids:
                 valid = True
-            claim.supported = bool(claim.supported and valid) or (
-                mode == "closed_book" and valid
-            )
+            claim.supported = bool(claim.supported and valid) or (mode == "closed_book" and valid)
             if claim.supported:
                 for identifier in claim.evidence_ids:
                     item = registry.get(identifier)
@@ -328,9 +354,7 @@ class EditorNode:
                 timeout=self.settings.url_check_timeout_seconds,
             )
 
-        unsupported = [
-            claim.claim for claim in claims if not claim.supported
-        ]
+        unsupported = [claim.claim for claim in claims if not claim.supported]
         if live_urls:
             for identifier, url in cited_urls.items():
                 if live_urls.get(url) is False:

@@ -1,5 +1,6 @@
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from ..domain.llm_roles import llm_role
 from ..ports.events import emit_event
 from ..ports.llm import LLM
 from ..prompts.style import STYLE_GUIDE, TERMINOLOGY
@@ -44,38 +45,39 @@ class WorkerNode:
             )
 
         try:
-            res = await self.llm.ainvoke(
-                [
-                    SystemMessage(content=WORKER_PROMPT),
-                    HumanMessage(
-                        content=(
-                            f"Blog title: {plan.blog_title}\n"
-                            f"Audience: {plan.audience}\n"
-                            f"Tone: {plan.tone}\n"
-                            f"Blog kind: {plan.blog_kind}\n"
-                            f"Constraints: {plan.constraints}\n"
-                            f"Topic: {topic}\n"
-                            f"Mode: {mode}\n"
-                            f"Section type: {task.section_type}\n"
-                            f"Section title: {task.title}\n"
-                            f"Goal: {task.goal}\n"
-                            f"Target words: {task.target_words}\n"
-                            f"Tags: {task.tags}\n"
-                            f"requires_research: {task.requires_research}\n"
-                            f"requires_citation: {task.requires_citation}\n"
-                            f"requires_code: {task.requires_code}\n"
-                            f"Previous section ending (fix the transition; do not repeat it):\n"
-                            f"{previous_ending or '(none)'}\n"
-                            f"Next section goal (set it up, do not write it):\n"
-                            f"{next_goal or '(none)'}\n"
-                            f"Style guide:\n{STYLE_GUIDE}\n"
-                            f"Terminology:\n{TERMINOLOGY}\n"
-                            f"Bullets:\n{bullets_text}\n"
-                            f"Evidence (ONLY use these URLs when citing):\n{evidence_text}"
-                        )
-                    ),
-                ]
-            )
+            with llm_role("writer"):
+                res = await self.llm.ainvoke(
+                    [
+                        SystemMessage(content=WORKER_PROMPT),
+                        HumanMessage(
+                            content=(
+                                f"Blog title: {plan.blog_title}\n"
+                                f"Audience: {plan.audience}\n"
+                                f"Tone: {plan.tone}\n"
+                                f"Blog kind: {plan.blog_kind}\n"
+                                f"Constraints: {plan.constraints}\n"
+                                f"Topic: {topic}\n"
+                                f"Mode: {mode}\n"
+                                f"Section type: {task.section_type}\n"
+                                f"Section title: {task.title}\n"
+                                f"Goal: {task.goal}\n"
+                                f"Target words: {task.target_words}\n"
+                                f"Tags: {task.tags}\n"
+                                f"requires_research: {task.requires_research}\n"
+                                f"requires_citation: {task.requires_citation}\n"
+                                f"requires_code: {task.requires_code}\n"
+                                f"Previous section ending (fix the transition; do not repeat it):\n"
+                                f"{previous_ending or '(none)'}\n"
+                                f"Next section goal (set it up, do not write it):\n"
+                                f"{next_goal or '(none)'}\n"
+                                f"Style guide:\n{STYLE_GUIDE}\n"
+                                f"Terminology:\n{TERMINOLOGY}\n"
+                                f"Bullets:\n{bullets_text}\n"
+                                f"Evidence (ONLY use these URLs when citing):\n{evidence_text}"
+                            )
+                        ),
+                    ]
+                )
             section_md = res.content.strip()
             logger.info(f"Successfully wrote section: '{task.title}' ({len(section_md)} chars)")
             await emit_event(

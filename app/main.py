@@ -2,8 +2,12 @@ import asyncio
 
 from .container import Container, get_container
 from .domain.budgets import bind_budget, reset_budget
+from .domain.llm_roles import bind_variant, reset_variant
+from .domain.usage import bind_usage, reset_usage
 from .graph.checkpoint import get_checkpointer, thread_config
 from .graph.workflow import create_workflow
+from .services import usage_service
+from .services.experiment_service import ExperimentService
 from .services.logging_service import logger
 
 
@@ -63,9 +67,20 @@ async def run_workflow(
         cost_limit_usd=resolved.settings.job_cost_budget_usd,
         node_token_limit=resolved.settings.node_token_budget,
     )
+    variant = ExperimentService(resolved.settings).assign(job_id)
+    variant_token = bind_variant(variant)
+    usage_token = bind_usage(
+        job_id,
+        user_id,
+        usage_service.record,
+        variant=variant,
+        plan=usage_service.plan_for_user(user_id),
+    )
     try:
         final_state = await app.ainvoke(graph_input, config)
     finally:
+        reset_usage(usage_token)
+        reset_variant(variant_token)
         reset_budget(budget_tokens)
 
     logger.info(

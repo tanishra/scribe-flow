@@ -17,6 +17,10 @@ This document describes the current system and the target shape we are moving to
 - Citation IDs are stable URL-derived IDs; cited URLs are liveness-checked.
 - SEO uses the full article and stores slug, keyword clusters, JSON-LD, and a
   quality report.
+- Usage events record tokens, images, cost, plan, and A/B variant per call.
+- Golden-set evals run in CI and persist `eval_runs`.
+- Model roles route cheap/strong models; moderation and PII gates run before
+  publishing.
 - Progress streams from the Postgres event log through resumable SSE.
 - External services: OpenAI, Gemini, Tavily, Razorpay, Gmail SMTP, Dev.to, Hashnode, Medium, LinkedIn.
 
@@ -98,9 +102,16 @@ app/
   domain/budgets.py # token and cost budgets
   schemas/node_io.py # explicit node input/output schemas
   schemas/quality.py # quality, citation, editor DTOs
+  schemas/evals.py # golden-set, judge, and eval DTOs
   services/quality_service.py # deterministic checks and repairs
   services/citation_service.py # stable IDs and citation helpers
+  services/eval_service.py # eval harness and regression gates
+  services/judge_service.py # factuality/grounding rubric
+  services/usage_service.py # usage/cost persistence
+  services/moderation_service.py # moderation/PII/originality gate helpers
   adapters/url_checker.py # HTTP liveness checker
+  adapters/openai_moderation.py # provider moderation adapter
+  evals/ # golden set, offline fakes, baseline, CLI
   api/             # FastAPI assembly and HTTP adapters
     app.py         # create_app, middleware, lifespan
     routes/        # jobs, blogs, assets
@@ -142,7 +153,10 @@ in tests are preserved through thin compatibility shims where useful.
   timeout; the container injects it into the editor.
 - `app/services/quality_service.py` also builds JSON-LD `Article` markup.
 - `Blog.slug`, `Blog.seo_json`, and `Blog.quality_json` persist the result.
-- `PublishPost` applies the citation gate for open-book/hybrid articles.
+- `PublishPost` applies the citation, originality, moderation, and PII gates.
+- `usage_events` records provider/model/operation/plan/tokens/images/cost/variant.
+- `eval_runs` stores golden-set metrics and judge scores.
+- `evals/run_eval.py --fake --check` is the CI regression gate.
 
 ## Request flow (current)
 

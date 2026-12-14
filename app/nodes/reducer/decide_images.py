@@ -15,12 +15,20 @@ from ...prompts.templates import DECIDE_IMAGES_SYSTEM
 from ...schemas.models import ImageDecisionList, State
 from ...schemas.node_io import DecideImagesInput, DecideImagesOutput
 from ...services.logging_service import logger
+from ...settings import Settings, get_settings
 
 
 class DecideImages:
-    def __init__(self, llm: LLM, ids: IdGenerator) -> None:
+    def __init__(
+        self,
+        llm: LLM,
+        ids: IdGenerator,
+        *,
+        settings: Settings | None = None,
+    ) -> None:
         self.llm = llm
         self.ids = ids
+        self.settings = settings or get_settings()
 
     async def __call__(self, state: State) -> dict:
         logger.info("--- REDUCER: DECIDING IMAGES START (Optimized) ---")
@@ -65,6 +73,7 @@ class DecideImages:
                     f"Style guide: {IMAGE_STYLE_GUIDE}"
                 )
                 image_mappings.append(mapping)
+            image_mappings = image_mappings[: self.settings.job_image_budget]
             logger.info("AI decided on %s visual placements.", len(image_mappings))
             await emit_event(
                 "image_planned",
