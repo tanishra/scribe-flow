@@ -29,17 +29,17 @@ class ImageWorkerNode:
             },
         )
 
-        out_path = storage_service.image_path(user_id, job_id, spec.filename)
+        exists = storage_service.image_exists(user_id, job_id, spec.filename)
         replacement_md = ""
         success = False
 
-        if not out_path.exists():
+        if not exists:
             try:
                 img_bytes = await generate_image_bytes(spec.prompt)
-                storage_service.write_image_bytes(
+                key = storage_service.write_image_bytes(
                     user_id, job_id, spec.filename, img_bytes
                 )
-                logger.debug(f"Saved image to {out_path}")
+                logger.debug(f"Saved image object {key}")
                 replacement_md = (
                     f"\n![{spec.alt}]({storage_service.asset_url(job_id, spec.filename)})\n"
                     f"*{spec.caption}*\n"
@@ -215,12 +215,12 @@ class ReducerNode:
             seo_data = {"meta_description": "", "keywords": ""}
 
         try:
-            blog_path = storage_service.write_blog(
+            blog_key = storage_service.write_blog(
                 int(state.get("user_id") or 0),
                 str(state.get("job_id") or ""),
                 final_md,
             )
-            logger.info(f"Final blog written to {blog_path}")
+            logger.info(f"Final blog written to {blog_key}")
         except Exception as e:
             logger.error(f"Failed to write final blog file: {e}")
             raise

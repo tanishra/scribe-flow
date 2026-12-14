@@ -76,6 +76,30 @@ class IntegrationCredential(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=datetime.utcnow)
 
 
+class Asset(SQLModel, table=True):
+    """Metadata for a Markdown or image object in the storage backend."""
+
+    __tablename__ = "assets"
+    __table_args__ = (
+        UniqueConstraint("object_key", name="uq_assets_object_key"),
+        Index("ix_assets_job_kind", "job_id", "kind"),
+        Index("ix_assets_user_created", "user_id", "created_at"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    job_id: str = Field(index=True)
+    kind: str = Field(index=True)  # blog | image
+    filename: str
+    object_key: str
+    content_type: str
+    size: int
+    checksum: str
+    visibility: str = Field(default="private", index=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
 class CreditLedger(SQLModel, table=True):
     """Immutable record of every credit change."""
 
