@@ -108,7 +108,7 @@ def build_container(settings: Settings | None = None) -> Container:
                 "devto": DevToPublisher(),
                 "hashnode": HashnodePublisher(),
                 "medium": MediumPublisher(),
-                "linkedin": LinkedInPublisher(linkedin_api),
+                "linkedin": LinkedInPublisher(linkedin_api, resolved),
             }
         ),
         secret_store=KMSStore(),

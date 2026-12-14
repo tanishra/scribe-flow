@@ -58,7 +58,9 @@ class PaymentOrderView:
 @dataclass(frozen=True)
 class PublishResult:
     provider: str
-    url: str
+    url: str | None
+    status: str = "published"
+    publication_id: int = 0
 
 
 @dataclass(frozen=True)

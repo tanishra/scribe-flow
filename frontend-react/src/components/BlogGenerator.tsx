@@ -97,6 +97,17 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const [publishMessage, setPublishMessage] = useState<{type: 'success' | 'error', text: string} | null>(null);
+  type PublicationStatus = {
+    id: number;
+    platform: string;
+    status: string;
+    url?: string | null;
+    attempts: number;
+    max_attempts: number;
+    last_error?: string | null;
+    next_attempt_at?: string | null;
+  };
+  const [publicationStatuses, setPublicationStatuses] = useState<PublicationStatus[]>([]);
 
   // LinkedIn State
   const [linkedinTeaser, setLinkedinTeaser] = useState("");
@@ -132,6 +143,9 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
   }, []);
 
   useEffect(() => {
+    if (activeTab === "publish" && jobId) {
+        loadPublicationStatus();
+    }
     if (activeTab === "linkedin" && !linkedinTeaser && jobId) {
         generateLinkedinTeaser();
     }
@@ -442,13 +456,38 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
     setIsPublishingLI(true);
     try {
         const res = await axios.post(`${apiUrl}/api/v1/publish/linkedin/${jobId}`, { teaser_text: linkedinTeaser });
-        setLinkedinUrl(res.data.url);
+        setLinkedinUrl(res.data.url || null);
         setIsEditingTeaser(false);
-        showPublishMessage('success', "Posted to LinkedIn!");
+        if (res.data.url) {
+          showPublishMessage('success', "Posted to LinkedIn!");
+        } else {
+          showPublishMessage('success', "LinkedIn publish queued.");
+          await loadPublicationStatus();
+        }
     } catch (e: any) {
         showPublishMessage('error', e.response?.data?.detail || "LinkedIn Publish Failed");
     } finally {
         setIsPublishingLI(false);
+    }
+  };
+
+  const loadPublicationStatus = async () => {
+    if (!jobId) return;
+    try {
+      const res = await axios.get(`${apiUrl}/api/v1/publish/status/${jobId}`);
+      setPublicationStatuses(res.data);
+    } catch {
+      // Status is an enhancement; publishing errors are shown separately.
+    }
+  };
+
+  const handleRetryPublication = async (publicationId: number) => {
+    try {
+      await axios.post(`${apiUrl}/api/v1/publish/publications/${publicationId}/retry`);
+      await loadPublicationStatus();
+      showPublishMessage('success', "Publishing retry queued.");
+    } catch (e: any) {
+      showPublishMessage('error', e.response?.data?.detail || "Could not retry publishing.");
     }
   };
 
@@ -458,8 +497,13 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
     setPublishUrl(null);
     try {
         const res = await axios.post(`${apiUrl}/api/v1/publish/devto/${jobId}`);
-        setPublishUrl(res.data.url);
-        showPublishMessage('success', res.data.message);
+        setPublishUrl(res.data.url || null);
+        if (res.data.url) {
+          showPublishMessage('success', res.data.message);
+        } else {
+          showPublishMessage('success', "Publishing queued. Check status below.");
+          await loadPublicationStatus();
+        }
     } catch (e: any) {
         showPublishMessage('error', e.response?.data?.detail || "Failed to publish to Dev.to");
     } finally {
@@ -473,8 +517,13 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
     setPublishUrlHN(null);
     try {
         const res = await axios.post(`${apiUrl}/api/v1/publish/hashnode/${jobId}`);
-        setPublishUrlHN(res.data.url);
-        showPublishMessage('success', res.data.message);
+        setPublishUrlHN(res.data.url || null);
+        if (res.data.url) {
+          showPublishMessage('success', res.data.message);
+        } else {
+          showPublishMessage('success', "Publishing queued. Check status below.");
+          await loadPublicationStatus();
+        }
     } catch (e: any) {
         showPublishMessage('error', e.response?.data?.detail || "Failed to publish to Hashnode");
     } finally {
@@ -831,6 +880,33 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
                   <h2 className="text-3xl font-black text-white tracking-tighter uppercase">Publishing Hub</h2>
                   <p className="text-slate-400 mt-2">Connect your favorite platforms and share your masterpiece with the world.</p>
                 </div>
+
+                {publicationStatuses.length > 0 && (
+                    <div className="mb-8 p-6 rounded-3xl bg-white/5 border border-white/10 text-left">
+                        <div className="flex items-center justify-between mb-4">
+                            <h3 className="text-sm font-black uppercase tracking-widest text-slate-400">Publication status</h3>
+                            <button onClick={loadPublicationStatus} className="text-xs font-bold text-blue-400 hover:underline flex items-center gap-1">
+                                <RefreshCw className="w-3 h-3" /> Refresh
+                            </button>
+                        </div>
+                        <div className="space-y-3">
+                            {publicationStatuses.map((publication) => (
+                                <div key={publication.id} className="flex flex-col gap-2 p-4 rounded-2xl bg-black/30 border border-white/5 md:flex-row md:items-center md:justify-between">
+                                    <div>
+                                        <p className="text-sm font-bold text-white uppercase">{publication.platform} — {publication.status}</p>
+                                        <p className="text-xs text-slate-500">Attempt {publication.attempts}/{publication.max_attempts}{publication.last_error ? ` · ${publication.last_error}` : ""}</p>
+                                    </div>
+                                    <div className="flex items-center gap-3">
+                                        {publication.url && <a href={publication.url} target="_blank" rel="noopener noreferrer" className="text-xs font-bold text-blue-400 hover:underline flex items-center gap-1">Open <ExternalLink className="w-3 h-3" /></a>}
+                                        {(publication.status === "dead_letter" || publication.status === "retrying") && (
+                                            <button onClick={() => handleRetryPublication(publication.id)} className="text-xs font-bold text-purple-400 hover:underline">Retry</button>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
 
                 <div className="grid grid-cols-1 gap-6 text-left">
                     {/* Dev.to */}

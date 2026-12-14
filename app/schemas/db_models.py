@@ -241,6 +241,39 @@ class Blog(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime, index=True)
     updated_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
+
+class Publication(SQLModel, table=True):
+    """Durable publishing intent and provider result."""
+
+    __tablename__ = "publications"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_publications_idempotency"),
+        Index("ix_publications_job_platform", "job_id", "platform"),
+        Index("ix_publications_status_next", "status", "next_attempt_at"),
+        Index("ix_publications_user_created", "user_id", "created_at"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    blog_id: int = Field(foreign_key="blog.id", index=True)
+    job_id: str = Field(index=True)
+    platform: str = Field(index=True)
+    status: str = Field(default="pending", index=True)
+    idempotency_key: str
+    content_version: str
+    external_url: Optional[str] = None
+    attempts: int = 0
+    max_attempts: int = 5
+    last_error: Optional[str] = None
+    response_json: Optional[str] = None
+    scheduled_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime)
+    next_attempt_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime)
+    locked_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime)
+    locked_by: Optional[str] = None
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+    updated_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+
+
 class UsageEvent(SQLModel, table=True):
     """One provider call or image generation, for cost accounting."""
 

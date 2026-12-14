@@ -125,6 +125,8 @@ class InMemoryQueue:
     def __init__(self):
         self.enqueued: list[tuple[str, int, float | None]] = []
         self.recovered: list[tuple[str, float | None]] = []
+        self.published: list[tuple[int, float | None]] = []
+        self.publication_suffixes: list[str] = []
         self.closed = False
 
     async def enqueue_generation(self, job_id, attempt=0, defer_seconds=None):
@@ -133,6 +135,17 @@ class InMemoryQueue:
 
     async def enqueue_recovery(self, job_id, defer_seconds=None):
         self.recovered.append((job_id, defer_seconds))
+        return True
+
+    async def enqueue_publication(
+        self,
+        publication_id,
+        defer_seconds=None,
+        *,
+        suffix="",
+    ):
+        self.published.append((publication_id, defer_seconds))
+        self.publication_suffixes.append(suffix)
         return True
 
     async def ready(self) -> bool:

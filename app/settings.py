@@ -126,6 +126,12 @@ class Settings(BaseSettings):
     quality_duplication_threshold: float = 0.2
     enforce_citation_gate: bool = True
 
+    # Publishing
+    publish_async: bool = False
+    publish_max_attempts: int = 5
+    publish_retry_base_seconds: int = 30
+    publish_retry_max_seconds: int = 3600
+
     # Email
     smtp_server: str = "smtp.gmail.com"
     smtp_port: int = 587
@@ -154,6 +160,11 @@ class Settings(BaseSettings):
     razorpay_key_id: str | None = None
     razorpay_key_secret: str | None = None
     razorpay_webhook_secret: str | None = None
+
+    # LinkedIn OAuth
+    linkedin_client_id: str | None = None
+    linkedin_client_secret: str | None = None
+    linkedin_redirect_uri: str | None = None
 
     # Observability
     langsmith_tracing: bool = False
@@ -257,6 +268,9 @@ class Settings(BaseSettings):
             "url_check_timeout_seconds",
             "job_image_budget",
             "originality_threshold",
+            "publish_max_attempts",
+            "publish_retry_base_seconds",
+            "publish_retry_max_seconds",
         )
         for name in positive_graph_settings:
             if getattr(self, name) <= 0:

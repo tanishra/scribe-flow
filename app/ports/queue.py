@@ -23,6 +23,14 @@ class Queue(Protocol):
         defer_seconds: float | None = None,
     ) -> bool: ...
 
+    async def enqueue_publication(
+        self,
+        publication_id: int,
+        defer_seconds: float | None = None,
+        *,
+        suffix: str = "",
+    ) -> bool: ...
+
     async def ready(self) -> bool: ...
 
     async def close(self) -> None: ...

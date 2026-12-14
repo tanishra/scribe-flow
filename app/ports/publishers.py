@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Protocol
+from datetime import datetime
+from typing import Optional, Protocol
 
 
 class PublisherError(RuntimeError):
@@ -21,11 +22,26 @@ class PublicationRequest:
     description: str = ""
     keywords: str = ""
     existing_url: str | None = None
+    refresh_token: str | None = None
     config: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class RefreshedCredential:
+    secret: str
+    refresh_token: Optional[str] = None
+    expires_at: Optional[datetime] = None
 
 
 class Publisher(Protocol):
     async def publish(self, request: PublicationRequest) -> str: ...
+
+    async def validate(self, request: PublicationRequest) -> bool: ...
+
+    async def refresh(
+        self,
+        request: PublicationRequest,
+    ) -> RefreshedCredential | None: ...
 
 
 class PublisherRegistry:

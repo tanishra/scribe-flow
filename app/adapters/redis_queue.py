@@ -25,6 +25,19 @@ class RedisQueue:
     ) -> bool:
         return await queue_service.enqueue_recovery_job(job_id, defer_seconds)
 
+    async def enqueue_publication(
+        self,
+        publication_id: int,
+        defer_seconds: float | None = None,
+        *,
+        suffix: str = "",
+    ) -> bool:
+        return await queue_service.enqueue_publication_job(
+            publication_id,
+            defer_seconds,
+            suffix=suffix,
+        )
+
     async def ready(self) -> bool:
         return await queue_service.queue_ready()
 
