@@ -31,6 +31,7 @@ from ..services.auth_service import (
     verify_google_token,
     verify_otp_code,
 )
+from ..services.credit_service import credit_service
 from ..services.logging_service import logger
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -204,6 +205,7 @@ def verify_otp(
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Your account has been disabled.")
 
+    credit_service.ensure_account(session, user.id or 0, commit=True)
     access_token = _begin_session(response, session, user, request)
     return {"access_token": access_token, "token_type": "bearer"}
 
@@ -264,6 +266,7 @@ async def google_login(
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Your account has been disabled.")
 
+    credit_service.ensure_account(session, user.id or 0, commit=True)
     access_token = _begin_session(response, session, user, request)
     return {"access_token": access_token, "token_type": "bearer"}
 

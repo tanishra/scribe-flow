@@ -7,7 +7,8 @@ from datetime import datetime, timedelta
 
 from app.adapters.events_postgres import event_store
 from app.database import get_session
-from app.services import job_service, queue_service
+from app.services import audit_service, job_service, payment_service, queue_service
+from app.services.credit_service import reconcile_credits
 from app.services.logging_service import logger
 from app.settings import get_settings
 
@@ -63,3 +64,28 @@ async def prune_job_events(_ctx) -> int:
     cutoff = datetime.utcnow() - timedelta(days=settings.job_event_retention_days)
     deleted = await asyncio.to_thread(event_store.prune_sync, cutoff)
     return deleted
+
+
+def _run_credit_reconciliation() -> list[dict]:
+    with next(get_session()) as session:
+        return reconcile_credits(session) + payment_service.reconcile_payments(session)
+
+
+async def reconcile_credits_job(_ctx) -> int:
+    """Daily credit/payment reconciliation with an audit alert on mismatch."""
+    mismatches = await asyncio.to_thread(_run_credit_reconciliation)
+    if mismatches:
+        logger.error("Credit reconciliation found %s mismatch(es).", len(mismatches))
+        with next(get_session()) as session:
+            audit_service.record(
+                session,
+                actor_id=None,
+                action="credits.reconciliation_mismatch",
+                target_type="credit_ledger",
+                metadata={
+                    "count": len(mismatches),
+                    "mismatches": mismatches[:10],
+                },
+                commit=True,
+            )
+    return len(mismatches)

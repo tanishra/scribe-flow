@@ -8,6 +8,7 @@ from app.routers import auth as auth_router
 from app.schemas.db_models import User
 from app.services import credential_service
 from app.services.auth_service import create_access_token
+from app.services.credit_service import credit_service
 
 SECRET_FIELDS = {
     "devto_api_key",
@@ -31,6 +32,7 @@ def _create_user(**overrides) -> User:
         session.add(user)
         session.commit()
         session.refresh(user)
+        credit_service.ensure_account(session, user.id or 0, commit=True)
         return user
 
 

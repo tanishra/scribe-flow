@@ -6,6 +6,7 @@ from app.database import get_session
 from app.schemas.db_models import AuthSession, User
 from app.services import session_service
 from app.services.auth_service import create_access_token
+from app.services.credit_service import credit_service
 
 
 def create_user(**overrides) -> User:
@@ -19,6 +20,7 @@ def create_user(**overrides) -> User:
         session.add(user)
         session.commit()
         session.refresh(user)
+        credit_service.ensure_account(session, user.id or 0, commit=True)
         return user
 
 

@@ -10,6 +10,8 @@ from ..schemas.auth_models import AdminUserOut
 from ..schemas.db_models import AuditLog, Blog, Feedback, Transaction, User
 from ..services import audit_service, job_service, session_service, storage_service
 from ..services.auth_service import build_admin_user_out
+from ..services.credit_service import CreditError
+from ..services.credit_service import credit_service as credit_svc
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -116,8 +118,18 @@ async def update_user_credits(
         raise HTTPException(status_code=404, detail="User not found")
 
     previous = user.credits_left
-    user.credits_left = credits
-    session.add(user)
+    try:
+        credit_svc.adjust(
+            session,
+            user.id or 0,
+            credits,
+            actor_id=current_admin.id or 0,
+            commit=False,
+        )
+    except CreditError as exc:
+        session.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     audit_service.record(
         session,
         actor_id=current_admin.id,

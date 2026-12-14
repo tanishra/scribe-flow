@@ -12,6 +12,9 @@ from sqlmodel import Session, select
 
 from ..domain.jobs import JobStatus, ensure_transition, is_terminal
 from ..schemas.db_models import Blog, Job, User
+from ..services.credit_service import (
+    credit_service as credits,
+)
 from ..settings import get_settings
 from .logging_service import logger
 
@@ -20,10 +23,6 @@ settings = get_settings()
 
 class JobError(Exception):
     """Base class for safe job errors."""
-
-
-class InsufficientCredits(JobError):
-    pass
 
 
 class JobNotFound(JobError):
@@ -89,10 +88,19 @@ def create_job(
         if existing:
             return existing, False
 
-    if user.credits_left <= 0:
-        raise InsufficientCredits("Free tier limit reached. Please upgrade.")
-
     job_id = uuid4().hex
+    try:
+        credits.hold(
+            session,
+            user.id or 0,
+            job_id,
+            amount=1,
+            commit=False,
+        )
+    except Exception:
+        session.rollback()
+        raise
+
     job = Job(
         job_id=job_id,
         user_id=user.id or 0,
@@ -111,8 +119,6 @@ def create_job(
         tone=tone,
         status="queued",
     )
-    user.credits_left -= 1
-    session.add(user)
     session.add(job)
     session.add(blog)
 
@@ -128,12 +134,16 @@ def create_job(
                 )
             ).first()
             if existing:
-                session.refresh(user)
+                managed_user = session.get(User, user.id)
+                if managed_user:
+                    session.refresh(managed_user)
                 return existing, False
         raise
 
+    managed_user = session.get(User, user.id)
+    if managed_user:
+        session.refresh(managed_user)
     session.refresh(job)
-    session.refresh(user)
     return job, True
 
 
@@ -223,6 +233,7 @@ def mark_succeeded(
     if worker_id and job.locked_by and job.locked_by != worker_id:
         return job
 
+    credits.capture(session, job.user_id, job_id, commit=False)
     ensure_transition(job.status, JobStatus.SUCCEEDED)
     now = datetime.utcnow()
     job.status = JobStatus.SUCCEEDED.value
@@ -289,6 +300,7 @@ def mark_failed(
     if not job or is_terminal(job.status):
         return job
 
+    credits.release(session, job.user_id, job_id, commit=False)
     ensure_transition(job.status, JobStatus.FAILED)
     now = datetime.utcnow()
     job.status = JobStatus.FAILED.value
@@ -324,6 +336,7 @@ def mark_timed_out(
     if not job or job.status != JobStatus.RUNNING.value:
         return job
 
+    credits.release(session, job.user_id, job_id, commit=False)
     ensure_transition(job.status, JobStatus.TIMED_OUT)
     now = datetime.utcnow()
     error = f"Generation timed out after {settings.job_timeout_seconds} seconds."
@@ -356,6 +369,7 @@ def cancel_job(session: Session, job_id: str, reason: str = "Cancelled by user."
     if not job or is_terminal(job.status):
         return job
 
+    credits.release(session, job.user_id, job_id, commit=False)
     ensure_transition(job.status, JobStatus.CANCELLED)
     now = datetime.utcnow()
     job.status = JobStatus.CANCELLED.value
@@ -375,12 +389,7 @@ def cancel_job(session: Session, job_id: str, reason: str = "Cancelled by user."
         blog.error = reason
         blog.updated_at = now
         session.add(blog)
-        if not job.credit_refunded:
-            user = session.get(User, job.user_id)
-            if user:
-                user.credits_left += 1
-                session.add(user)
-            job.credit_refunded = True
+        job.credit_refunded = True
 
     session.commit()
     session.refresh(job)

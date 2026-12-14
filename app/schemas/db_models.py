@@ -24,7 +24,8 @@ class User(SQLModel, table=True):
     is_active: bool = Field(default=True)
     password_hash: Optional[str] = Field(default=None)
     
-    credits_left: int = Field(default=3) 
+    # Cached read model. Mutate only through CreditService/credit_ledger.
+    credits_left: int = Field(default=3)
     is_premium: bool = Field(default=False)
     
     created_at: datetime = Field(default_factory=datetime.utcnow)
@@ -73,6 +74,45 @@ class IntegrationCredential(SQLModel, table=True):
     status: str = Field(default="active")
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class CreditLedger(SQLModel, table=True):
+    """Immutable record of every credit change."""
+
+    __tablename__ = "credit_ledger"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_credit_ledger_idempotency"),
+        Index("ix_credit_ledger_user_created", "user_id", "created_at"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    delta: int
+    reason: str = Field(index=True)
+    ref_type: Optional[str] = Field(default=None)
+    ref_id: Optional[str] = Field(default=None)
+    idempotency_key: str
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class CreditHold(SQLModel, table=True):
+    """A credit reserved for one job until it is captured or released."""
+
+    __tablename__ = "credit_holds"
+    __table_args__ = (
+        UniqueConstraint("job_id", name="uq_credit_holds_job_id"),
+        Index("ix_credit_holds_user_status", "user_id", "status"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    job_id: str
+    amount: int = Field(default=1)
+    status: str = Field(default="held", index=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    captured_at: Optional[datetime] = Field(default=None)
+    released_at: Optional[datetime] = Field(default=None)
 
 
 class AuditLog(SQLModel, table=True):
