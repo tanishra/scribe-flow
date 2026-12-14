@@ -1,0 +1,103 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: authograph
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d authograph"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build: .
+    image: authograph:local
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/authograph
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+
+  api:
+    build: .
+    image: authograph:local
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/authograph
+      REDIS_URL: redis://redis:6379/0
+      USE_DURABLE_JOBS: "true"
+      FORWARDED_ALLOW_IPS: 127.0.0.1
+    ports:
+      - "8000:8000"
+    volumes:
+      - outputs:/app/outputs
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    stop_grace_period: 30s
+    command:
+      - gunicorn
+      - app.api:app
+      - --workers
+      - "2"
+      - --worker-class
+      - uvicorn.workers.UvicornWorker
+      - --bind
+      - 0.0.0.0:8000
+      - --access-logfile
+      - "-"
+
+  worker:
+    build: .
+    image: authograph:local
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/authograph
+      REDIS_URL: redis://redis:6379/0
+      USE_DURABLE_JOBS: "true"
+    volumes:
+      - outputs:/app/outputs
+    depends_on:
+      api:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    stop_grace_period: 90s
+    healthcheck:
+      disable: true
+    command: ["arq", "workers.generation_worker.WorkerSettings"]
+
+volumes:
+  postgres_data:
+  redis_data:
+  outputs:

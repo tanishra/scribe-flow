@@ -31,3 +31,4 @@ Source: [`Review.md`](../Review.md) §8. Update the status and add a PR link as 
 | S23 | P1 | Support endpoint abuse and hardcoded email | 4 | Fixed (Week 4) | Configurable recipient, 3/min limit, threaded email |
 | S24 | P1 | No CSP or security headers | 3, 4 | Fixed (Week 3) | API strict CSP + Vercel security headers/CSP |
 | S25 | P1 | No audit trail for sensitive actions | 5 | Fixed (Week 5) | Append-only `audit_log`; admin credit/deactivation, vault access, payments, sessions |
+| S26 | P1 | In-process jobs lost on restart; no idempotency | 6 | Fixed (Week 6) | Durable `jobs` table, Arq/Redis, idempotency keys, heartbeat, retries, reaper |

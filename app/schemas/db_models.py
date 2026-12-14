@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Optional
 from uuid import uuid4
 
-from sqlalchemy import UniqueConstraint
+from sqlalchemy import Index, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 
@@ -87,6 +87,39 @@ class AuditLog(SQLModel, table=True):
     target_id: Optional[str] = Field(default=None)
     metadata_json: str = Field(default="{}")
     created_at: datetime = Field(default_factory=datetime.utcnow)
+
+class Job(SQLModel, table=True):
+    """Durable generation job consumed by a separate worker process."""
+
+    __tablename__ = "jobs"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "idempotency_key",
+            name="uq_jobs_user_idempotency",
+        ),
+        Index("ix_jobs_status_heartbeat_at", "status", "heartbeat_at"),
+    )
+
+    job_id: str = Field(primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    status: str = Field(default="queued", index=True)
+    topic: str
+    tone: str = Field(default="Professional")
+    mode: str = Field(default="blog")
+    idempotency_key: Optional[str] = Field(default=None, index=True)
+    attempts: int = Field(default=0)
+    max_attempts: int = Field(default=3)
+    locked_by: Optional[str] = Field(default=None)
+    locked_at: Optional[datetime] = Field(default=None)
+    heartbeat_at: Optional[datetime] = Field(default=None)
+    timeout_at: Optional[datetime] = Field(default=None)
+    next_retry_at: Optional[datetime] = Field(default=None)
+    error: Optional[str] = Field(default=None)
+    credit_refunded: bool = Field(default=False)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
 
 class Blog(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)

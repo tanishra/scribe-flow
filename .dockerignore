@@ -25,3 +25,4 @@ scripts/
 Makefile
 .pre-commit-config.yaml
 .github/
+docker-compose.yml

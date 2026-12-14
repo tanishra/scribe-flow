@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 import markdown
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -25,15 +25,15 @@ from .dependencies import (
 from .health import router as health_router
 
 # Internal package imports
-from .main import stream_run
 from .middleware import RequestIDMiddleware, RequestSizeLimitMiddleware
 from .migrate import run_migrations
 from .rate_limit import limiter
 from .routers import admin, auth, payment, publish, support
 from .schemas.db_models import Blog, User
-from .services import storage_service
+from .services import generation_service, job_service, queue_service, storage_service
 from .services.auth_service import create_stream_token, decode_stream_token
 from .services.content_safety import sanitize_html
+from .services.generation_service import GenerationCancelled
 from .services.logging_service import logger
 from .settings import get_settings
 
@@ -188,17 +188,50 @@ class JobStatusResponse(BaseModel):
 
 # --- Background Task ---
 
+def _blog_is_cancelled(job_id: str) -> bool:
+    with next(get_session()) as session:
+        blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+        return bool(blog and blog.status == "abandoned")
+
+
+def _cancel_in_process_job(job_id: str) -> None:
+    with next(get_session()) as session:
+        job = job_service.get_job(session, job_id)
+        if job:
+            job_service.cancel_job(session, job_id)
+            return
+
+        blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+        if blog and blog.status in {"queued", "processing"}:
+            blog.status = "abandoned"
+            db_user = session.get(User, blog.user_id)
+            if db_user:
+                db_user.credits_left += 1
+                session.add(db_user)
+            session.add(blog)
+            session.commit()
+
+
+def _fail_in_process_job(job_id: str, error: str) -> None:
+    with next(get_session()) as session:
+        blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
+        if blog and blog.status not in {"abandoned", "completed"}:
+            blog.status = "failed"
+            blog.error = error
+            session.add(blog)
+            session.commit()
+
+
 async def generate_blog_task_streaming(
     job_id: str,
     topic: str,
     tone: str,
     user_id: int,
 ):
-    """Background worker that pushes updates to the StreamManager and persists progress to DB."""
+    """Legacy in-process path used when USE_DURABLE_JOBS is false."""
     async with generation_semaphore:
         logger.info(f"Worker {os.getpid()} - Streaming task started for Job ID: {job_id}")
-        
-        # 1. Update DB to Processing
+
         with next(get_session()) as session:
             db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
             if db_blog:
@@ -209,127 +242,36 @@ async def generate_blog_task_streaming(
                 session.commit()
 
         try:
-            final_output = {}
-            current_thoughts = []
-            current_md = ""
-            
-            # 2. Run the Streaming Workflow
-            async for event_type, event_data in stream_run(
-                topic, tone=tone, user_id=user_id, job_id=job_id
-            ):
-                # CHECK FOR CANCELLATION (Database-driven for multi-worker support)
-                if event_type == "thought": # Check on every log/thought event
-                    # Persist thoughts to DB for polling fallback
-                    current_thoughts.append(event_data)
-                    with next(get_session()) as session:
-                        db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
-                        if db_blog:
-                            if db_blog.status == "abandoned":
-                                logger.warning(f"Worker {os.getpid()} - Detected ABANDONED status for {job_id}. Terminating.")
-                                return
-                            db_blog.thoughts_json = json.dumps(current_thoughts)
-                            session.add(db_blog)
-                            session.commit()
-
-                # Push to SSE stream
-                await stream_manager.push(job_id, event_type, event_data)
-                
-                # Accumulate state data as it arrives
-                if event_type in ["plan", "evidence", "image_specs", "seo"]:
-                    final_output[event_type] = event_data
-                elif event_type == "content":
-                    current_md = event_data
-                    with next(get_session()) as session:
-                        db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
-                        if db_blog:
-                            db_blog.intermediate_content = current_md
-                            session.add(db_blog)
-                            session.commit()
-                elif event_type == "complete":
-                    final_output.update(event_data)
-                    # Once complete is yielded, we can stop the loop
-                    break
-
-            # 3. Process Result (Persistence)
-            if final_output.get("plan") or final_output.get("final"):
-                plan = final_output.get("plan")
-                evidence = final_output.get("evidence", [])
-                image_specs = final_output.get("image_specs", [])
-                seo_data = final_output.get("seo", {})
-                
-                raw_title = "Unknown Title"
-                if plan:
-                    raw_title = plan.blog_title if hasattr(plan, "blog_title") else plan.get("blog_title", "Unknown Title")
-                
-                download_url = f"/api/v1/blogs/{job_id}/content"
-                image_urls = [
-                    storage_service.asset_url(job_id, spec["filename"])
-                    for spec in image_specs
-                ]
-
-                # Serialization logic
-                plan_dict = plan.model_dump() if hasattr(plan, "model_dump") else plan
-                evidence_list = []
-                for e in evidence:
-                    if hasattr(e, "model_dump"): evidence_list.append(e.model_dump())
-                    elif isinstance(e, dict): evidence_list.append(e)
-                    else: evidence_list.append(str(e))
-
-                with next(get_session()) as session:
-                    db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
-                    if db_blog:
-                        # Final check: Don't mark as completed if it was abandoned while we were processing the results
-                        if db_blog.status == "abandoned":
-                            logger.warning(f"Job {job_id} was abandoned at the very end. Skipping completion.")
-                            return
-
-                        db_blog.status = "completed"
-                        db_blog.title = raw_title
-                        db_blog.download_url = download_url
-                        db_blog.plan_json = json.dumps(plan_dict) if plan_dict else db_blog.plan_json
-                        db_blog.evidence_json = json.dumps(evidence_list) if evidence_list else db_blog.evidence_json
-                        db_blog.images_json = json.dumps(image_urls) if image_urls else db_blog.images_json
-                        db_blog.meta_description = seo_data.get("meta_description") if seo_data else db_blog.meta_description
-                        db_blog.keywords = seo_data.get("keywords") if seo_data else db_blog.keywords
-                        db_blog.thoughts_json = json.dumps(current_thoughts)
-                        db_blog.updated_at = datetime.utcnow()
-                        session.add(db_blog)
-                        session.commit()
-                
+            output = await generation_service.execute_generation(
+                job_id,
+                topic,
+                tone,
+                user_id,
+                publish=lambda event, data: stream_manager.push(job_id, event, data),
+                should_cancel=lambda: _blog_is_cancelled(job_id),
+            )
+            with next(get_session()) as session:
+                blog = generation_service.finalize_blog_result(session, job_id, output)
+            if blog and blog.status == "completed":
                 await stream_manager.push(job_id, "end", {"status": "completed"})
             else:
-                with next(get_session()) as session:
-                    db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
-                    if db_blog and db_blog.status == "completed":
-                        await stream_manager.push(job_id, "end", {"status": "completed"})
-                        return
-                raise Exception("Workflow finished but returned no output.")
+                await stream_manager.push(job_id, "end", {"status": "failed"})
+        except GenerationCancelled:
+            logger.warning(f"Worker {os.getpid()} - Job {job_id} was CANCELLED mid-execution.")
+            _cancel_in_process_job(job_id)
+            await stream_manager.push(job_id, "end", {"status": "cancelled"})
         except asyncio.CancelledError:
-            logger.warning(f"Worker {os.getpid()} - Job {job_id} was CANCELLED mid-execution. Refunding credit.")
-            with next(get_session()) as session:
-                db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
-                if db_blog:
-                    db_user = session.get(User, db_blog.user_id)
-                    db_blog.status = "abandoned"
-                    if db_user:
-                        db_user.credits_left += 1 # REFUND
-                        session.add(db_user)
-                    session.add(db_blog)
-                    session.commit()
+            logger.warning(f"Worker {os.getpid()} - Job {job_id} was CANCELLED mid-execution.")
+            _cancel_in_process_job(job_id)
             await stream_manager.push(job_id, "end", {"status": "cancelled"})
         except Exception as e:
             logger.error(f"Error in streaming job {job_id}: {str(e)}", exc_info=True)
-            with next(get_session()) as session:
-                db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
-                if db_blog:
-                    db_blog.status = "failed"
-                    db_blog.error = str(e)
-                    session.add(db_blog)
-                    session.commit()
+            _fail_in_process_job(job_id, str(e))
             await stream_manager.push(job_id, "error", str(e))
             await stream_manager.push(job_id, "end", {"status": "failed"})
         finally:
             running_tasks.pop(job_id, None)
+
 
 # --- API Router Setup ---
 
@@ -337,17 +279,22 @@ app.include_router(health_router)
 
 
 @app.on_event("startup")
-def on_startup():
+async def on_startup():
     logger.info("Starting AuthoGraph in %s mode", settings.environment)
 
-    # Local development convenience. Production schema changes go through Alembic.
-    create_db_and_tables()
+    # SQLite is the local-development path. Postgres schema changes go through
+    # Alembic, and multiple Gunicorn workers must not race on CREATE TABLE.
+    if settings.database_url.startswith("sqlite"):
+        create_db_and_tables()
+        try:
+            run_migrations()
+        except Exception as e:
+            logger.error(f"Schema migration failed during startup: {e}")
 
-    # Run lightweight schema migrations to add missing columns like 'thoughts_json'
-    try:
-        run_migrations()
-    except Exception as e:
-        logger.error(f"Schema migration failed during startup: {e}")
+
+@app.on_event("shutdown")
+async def on_shutdown():
+    await queue_service.close_pool()
 
 
 api_router = APIRouter(prefix="/api/v1")
@@ -390,46 +337,99 @@ async def cancel_job(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    """Aborts a running asyncio task and triggers the refund. Updates DB status to allow multi-worker cancellation."""
+    """Cancel a queued/running job and refund its credit exactly once."""
     db_blog = session.exec(select(Blog).where(Blog.job_id == job_id)).first()
     if not db_blog or db_blog.user_id != current_user.id:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    # 1. Update Database IMMEDIATELY (This is the Global Stop Signal)
-    if db_blog.status in ["queued", "processing"]:
+    job = job_service.get_job(session, job_id)
+    if job:
+        job_service.cancel_job(session, job_id, "Cancelled by user.")
+        logger.warning("Cancellation requested for durable job %s", job_id)
+    elif db_blog.status in {"queued", "processing"}:
+        # Legacy in-process job without a durable Job row.
         db_blog.status = "abandoned"
         db_user = session.get(User, current_user.id)
         if db_user:
-            db_user.credits_left += 1 # Refund
+            db_user.credits_left += 1
             session.add(db_user)
         session.add(db_blog)
         session.commit()
-        logger.warning(f"Global cancellation signal (abandoned status) set for job {job_id}")
+        logger.warning("Cancellation requested for in-process job %s", job_id)
 
-    # 2. Local Task Cancellation (Immediate if on the same worker)
+    # Immediate local cancellation when the legacy task runs in this process.
     if job_id in running_tasks:
         running_tasks[job_id].cancel()
-        return {"status": "cancelled", "message": "Task termination signal sent locally and status marked globally."}
-    
-    return {"status": "cancelled", "message": "Job marked as abandoned globally. Background worker will stop shortly."}
+        return {
+            "status": "cancelled",
+            "message": "Task termination signal sent locally and status marked globally.",
+        }
 
+    return {
+        "status": "cancelled",
+        "message": "Job marked as cancelled. The worker will stop at the next safe point.",
+    }
+
+@api_router.post("/jobs", response_model=Dict[str, str], status_code=202)
 @api_router.post("/generate", response_model=Dict[str, str], status_code=202)
 @limiter.limit("5/minute")
 async def create_blog_job(
     request: Request,
     blog_req: BlogRequest,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
+    if idempotency_key and len(idempotency_key) > 200:
+        raise HTTPException(status_code=400, detail="Idempotency-Key is too long.")
+
+    logger.info(
+        "--- API REQUEST --- User ID: %s | Topic: %s | Tone: %s",
+        current_user.id,
+        blog_req.topic,
+        blog_req.tone,
+    )
+
+    if settings.use_durable_jobs:
+        try:
+            job, created = job_service.create_job(
+                session,
+                user=current_user,
+                topic=blog_req.topic,
+                tone=blog_req.tone,
+                idempotency_key=idempotency_key,
+            )
+        except job_service.InsufficientCredits as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+        if created or job.status == "queued":
+            try:
+                await queue_service.enqueue_generation_job(job.job_id, job.attempts)
+            except queue_service.QueueUnavailable as exc:
+                logger.error("Durable job %s could not be enqueued: %s", job.job_id, exc)
+                raise HTTPException(
+                    status_code=503,
+                    detail=(
+                        "The job was accepted but the worker queue is unavailable. "
+                        "Retry with the same Idempotency-Key."
+                    ),
+                ) from exc
+
+        return {
+            "job_id": job.job_id,
+            "stream_token": create_stream_token(job.job_id, current_user.id or 0),
+            "status": job.status,
+        }
+
     if current_user.credits_left <= 0:
         raise HTTPException(status_code=403, detail="Free tier limit reached. Please upgrade.")
 
     job_id = str(uuid.uuid4())
-    logger.info(f"--- API REQUEST --- User ID: {current_user.id} | Topic: {blog_req.topic} | Tone: {blog_req.tone}")
-    
-    # Create the Queue for this job
+
+    # The in-process path keeps its local SSE queue until the durable event log
+    # lands in Week 7. Durable jobs fall back to polling in the frontend.
     stream_manager.create(job_id)
-    
+
     new_blog = Blog(
         job_id=job_id, 
         user_id=current_user.id, 
@@ -459,20 +459,31 @@ async def create_blog_job(
     return {
         "job_id": job_id,
         "stream_token": create_stream_token(job_id, current_user.id or 0),
+        "status": "queued",
     }
 
 # --- Standard Endpoints (Status, History, Public) ---
 @api_router.get("/status/{job_id}")
-async def get_job_status(db_blog: Blog = Depends(get_owned_blog)):
+async def get_job_status(
+    db_blog: Blog = Depends(get_owned_blog),
+    session: Session = Depends(get_session),
+):
+    job = job_service.get_job(session, db_blog.job_id)
     return {
         "job_id": db_blog.job_id,
         "status": db_blog.status,
+        "job_status": job.status if job else db_blog.status,
+        "attempts": job.attempts if job else 0,
+        "max_attempts": job.max_attempts if job else 0,
+        "next_retry_at": (
+            job.next_retry_at.isoformat() if job and job.next_retry_at else None
+        ),
         "blog_title": db_blog.title or db_blog.topic,
         "download_url": db_blog.download_url,
         "images": json.loads(db_blog.images_json) if db_blog.images_json else [],
         "plan": json.loads(db_blog.plan_json) if db_blog.plan_json else None,
         "evidence": json.loads(db_blog.evidence_json) if db_blog.evidence_json else [],
-        "error": db_blog.error,
+        "error": db_blog.error or (job.error if job else None),
         "meta_description": db_blog.meta_description,
         "keywords": db_blog.keywords,
         "tone": db_blog.tone,
