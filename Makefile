@@ -47,6 +47,9 @@ evals:
 review-sample:
 	python scripts/sample_reviews.py
 
+publish-canary:
+	python scripts/publish_canary.py --job-id "$(JOB)" --platform "$(PLATFORM)" --yes
+
 seed:
 	python scripts/seed_dev.py
 

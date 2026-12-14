@@ -17,6 +17,11 @@ from app.services import generation_service, job_service
 from app.services.logging_service import logger
 from app.settings import get_settings
 from app.utils.time import utcnow
+from workers.publishing_worker import (
+    publish_publication_job,
+    publish_scheduled_job,
+    refresh_linkedin_tokens_job,
+)
 from workers.reaper import (
     audit_assets_job,
     prune_expired_otps_job,
@@ -269,13 +274,15 @@ def _redis_settings() -> RedisSettings:
 
 
 class WorkerSettings:
-    functions = [generate_blog_job]
+    functions = [generate_blog_job, publish_publication_job]
     cron_jobs = [
         cron(reap_jobs, second={0, 30}, run_at_startup=True),
         cron(prune_expired_otps_job, hour=2, minute=30),
         cron(prune_job_events, hour=3, minute=0),
         cron(reconcile_credits_job, hour=4, minute=0),
         cron(audit_assets_job, weekday="sun", hour=5, minute=0),
+        cron(publish_scheduled_job, second={0}),
+        cron(refresh_linkedin_tokens_job, hour=5, minute=30),
     ]
     redis_settings = _redis_settings()
     queue_name = settings.job_queue_name

@@ -47,6 +47,7 @@ class ResolvedCredential:
     secret: str
     config: dict[str, str] = field(default_factory=dict)
     expires_at: Optional[datetime] = None
+    refresh_token: Optional[str] = None
 
 
 def _parse_config(raw: str | None) -> dict[str, str]:
@@ -224,6 +225,14 @@ def resolve(
             credential.encrypted_secret,
             credential.key_version,
         )
+        refresh_token = (
+            _store().decrypt(
+                credential.refresh_token_encrypted,
+                credential.key_version,
+            )
+            if credential.refresh_token_encrypted
+            else None
+        )
     except encryption_service.CredentialDecryptionError as exc:
         logger.error(
             "Credential decryption failed for user %s provider %s",
@@ -259,6 +268,7 @@ def resolve(
         secret=secret,
         config=config,
         expires_at=credential.expires_at,
+        refresh_token=refresh_token,
     )
 
 

@@ -3,43 +3,46 @@
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 from typing import Any, Callable
 
 import httpx
 
-from ..ports.publishers import PublicationRequest, PublisherError
+from ..domain.publishing_renderers import (
+    render_devto_payload,
+    render_hashnode_variables,
+    render_medium_payload,
+)
+from ..ports.publishers import (
+    PublicationRequest,
+    PublisherError,
+    RefreshedCredential,
+)
 from ..services.logging_service import logger
-from ..utils.hashnode_slug import slugify_hashnode
+from ..settings import Settings, get_settings
+from ..utils.time import utcnow
 from .linkedin import LinkedInAPI
 
 ClientFactory = Callable[[], Any]
 
 
-def _tags(raw: str, fallback: str = "ai, automation") -> list[str]:
-    values = [item.strip() for item in (raw or fallback).split(",")]
-    cleaned: list[str] = []
-    for value in values:
-        slug = "".join(character for character in value.lower() if character.isalnum())
-        if slug and len(slug) >= 2:
-            cleaned.append(slug[:20])
-    return cleaned
+class BasePublisher:
+    async def validate(self, request: PublicationRequest) -> bool:
+        return bool(request.secret)
+
+    async def refresh(
+        self,
+        request: PublicationRequest,
+    ) -> RefreshedCredential | None:
+        return None
 
 
-class DevToPublisher:
+class DevToPublisher(BasePublisher):
     def __init__(self, client_factory: ClientFactory = httpx.AsyncClient) -> None:
         self._client_factory = client_factory
 
     async def publish(self, request: PublicationRequest) -> str:
-        payload = {
-            "article": {
-                "title": request.title,
-                "published": True,
-                "body_markdown": request.content,
-                "description": request.description,
-                "tags": _tags(request.keywords)[:4],
-                "canonical_url": request.canonical_url,
-            }
-        }
+        payload = render_devto_payload(request)
         headers = {
             "api-key": request.secret,
             "Content-Type": "application/json",
@@ -69,7 +72,7 @@ class DevToPublisher:
             return url
 
 
-class HashnodePublisher:
+class HashnodePublisher(BasePublisher):
     _QUERY = """
     mutation PublishPost($input: PublishPostInput!) {
       publishPost(input: $input) {
@@ -85,49 +88,20 @@ class HashnodePublisher:
         self._client_factory = client_factory
 
     async def publish(self, request: PublicationRequest) -> str:
-        publication_id = request.config.get("publication_id")
-        if not publication_id:
-            raise PublisherError(
-                "Hashnode Publication ID is missing.",
-                status_code=400,
-            )
-
         cover_image_url = None
         match = re.search(
-            r"!\[.*?\]\((http[s]?://.*?/api/v1/assets/.*?)\)",
+            r"!\[.*?\]\((http[s]?://[^\s)]+)\)",
             request.content,
         )
         if match:
             cover_image_url = match.group(1)
-
-        tags = []
-        for item in (request.keywords or "ai").split(","):
-            slug = "".join(
-                character for character in item.lower() if character.isalnum()
+        try:
+            variables = render_hashnode_variables(
+                request,
+                cover_image_url=cover_image_url,
             )
-            if slug and len(slug) >= 2:
-                tags.append({"slug": slug[:20], "name": item.strip()[:50]})
-        if not tags:
-            tags = [{"slug": "ai", "name": "AI"}]
-
-        variables: dict[str, Any] = {
-            "input": {
-                "title": request.title,
-                "slug": slugify_hashnode(request.title),
-                "contentMarkdown": request.content,
-                "publicationId": publication_id,
-                "tags": tags[:5],
-                "metaTags": {
-                    "description": request.description[:150],
-                    "title": request.title[:70],
-                },
-                "originalArticleURL": request.canonical_url,
-            }
-        }
-        if cover_image_url:
-            variables["input"]["coverImageOptions"] = {
-                "coverImageURL": cover_image_url
-            }
+        except ValueError as exc:
+            raise PublisherError(str(exc), status_code=400) from exc
 
         async with self._client_factory() as client:
             response = await client.post(
@@ -138,7 +112,17 @@ class HashnodePublisher:
                     "Content-Type": "application/json",
                 },
             )
-            data = response.json()
+            if response.status_code >= 400:
+                raise PublisherError(
+                    f"Hashnode Error: {response.text}",
+                    status_code=response.status_code,
+                )
+            try:
+                data = response.json()
+            except ValueError as exc:
+                raise PublisherError(
+                    "Hashnode returned an invalid response."
+                ) from exc
             if data.get("errors"):
                 errors = data["errors"]
                 message = errors[0].get("message", "Unknown Hashnode error.")
@@ -155,7 +139,7 @@ class HashnodePublisher:
                 ) from exc
 
 
-class MediumPublisher:
+class MediumPublisher(BasePublisher):
     def __init__(self, client_factory: ClientFactory = httpx.AsyncClient) -> None:
         self._client_factory = client_factory
 
@@ -176,18 +160,7 @@ class MediumPublisher:
             response = await client.post(
                 f"https://api.medium.com/v1/users/{user_id}/posts",
                 headers=headers,
-                json={
-                    "title": request.title,
-                    "contentFormat": "markdown",
-                    "content": request.content,
-                    "canonicalUrl": request.canonical_url,
-                    "tags": [
-                        re.sub(r"[^a-zA-Z0-9 ]", "", tag)[:25]
-                        for tag in request.keywords.split(",")
-                        if len(tag.strip()) > 1
-                    ][:5],
-                    "publishStatus": "public",
-                },
+                json=render_medium_payload(request, user_id=user_id),
             )
             if response.status_code not in (200, 201):
                 raise PublisherError(
@@ -197,9 +170,56 @@ class MediumPublisher:
             return response.json()["data"]["url"]
 
 
-class LinkedInPublisher:
-    def __init__(self, api: LinkedInAPI) -> None:
+class LinkedInPublisher(BasePublisher):
+    def __init__(
+        self,
+        api: LinkedInAPI,
+        settings: Settings | None = None,
+    ) -> None:
         self.api = api
+        self.settings = settings or get_settings()
+
+    async def validate(self, request: PublicationRequest) -> bool:
+        return bool(request.secret and request.config.get("urn"))
+
+    async def refresh(
+        self,
+        request: PublicationRequest,
+    ) -> RefreshedCredential | None:
+        if (
+            not request.refresh_token
+            or not self.settings.linkedin_client_id
+            or not self.settings.linkedin_client_secret
+        ):
+            return None
+        async with httpx.AsyncClient(timeout=15) as client:
+            response = await client.post(
+                "https://www.linkedin.com/oauth/v2/accessToken",
+                data={
+                    "grant_type": "refresh_token",
+                    "refresh_token": request.refresh_token,
+                    "client_id": self.settings.linkedin_client_id,
+                    "client_secret": self.settings.linkedin_client_secret,
+                },
+            )
+        if response.status_code != 200:
+            logger.warning(
+                "LinkedIn token refresh failed (%s): %s",
+                response.status_code,
+                response.text,
+            )
+            return None
+        payload = response.json()
+        expires_in = int(payload.get("expires_in") or 0)
+        return RefreshedCredential(
+            secret=payload["access_token"],
+            refresh_token=payload.get("refresh_token") or request.refresh_token,
+            expires_at=(
+                utcnow() + timedelta(seconds=expires_in)
+                if expires_in
+                else None
+            ),
+        )
 
     async def publish(self, request: PublicationRequest) -> str:
         urn = request.config.get("urn")

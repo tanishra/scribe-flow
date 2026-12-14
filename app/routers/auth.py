@@ -3,10 +3,12 @@ import uuid
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
+from fastapi.responses import RedirectResponse
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
+from ..container import get_container
 from ..database import get_session
 from ..dependencies import get_current_user
 from ..modules.identity import UpdateProfile
@@ -24,7 +26,13 @@ from ..schemas.auth_models import (
     UserProfileUpdate,
 )
 from ..schemas.db_models import OTP, User
-from ..services import audit_service, credential_service, session_service, storage_service
+from ..services import (
+    audit_service,
+    credential_service,
+    linkedin_oauth,
+    session_service,
+    storage_service,
+)
 from ..services.auth_service import (
     build_user_out,
     decode_access_token,
@@ -35,7 +43,10 @@ from ..services.auth_service import (
     verify_otp_code,
 )
 from ..services.credit_service import credit_service
+from ..settings import get_settings
 from ..utils.time import utcnow
+
+settings = get_settings()
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -408,6 +419,62 @@ def list_integrations(
 ):
     """Return only safe connection status; never the stored credentials."""
     return credential_service.status_map(session, current_user.id or 0)
+
+
+@router.get("/linkedin/oauth/url")
+@limiter.limit("10/minute")
+def linkedin_oauth_url(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+):
+    """Return the LinkedIn authorization URL for the current user."""
+    try:
+        url = linkedin_oauth.authorize_url(
+            linkedin_oauth.build_state(current_user.id or 0)
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"url": url}
+
+
+@router.get("/linkedin/oauth/callback")
+@limiter.limit("10/minute")
+async def linkedin_oauth_callback(
+    request: Request,
+    code: str,
+    state: str,
+    session: Session = Depends(get_session),
+):
+    """Exchange a LinkedIn authorization code and store the credential."""
+    user_id = linkedin_oauth.verify_state(state)
+    if user_id is None:
+        raise HTTPException(status_code=400, detail="Invalid OAuth state.")
+    try:
+        payload = await linkedin_oauth.exchange_code(code)
+        access_token = payload["access_token"]
+        urn = await get_container().linkedin.get_user_urn(access_token)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="LinkedIn OAuth exchange failed.",
+        ) from exc
+    try:
+        credential_service.set_credential(
+            session,
+            user_id=user_id,
+            provider="linkedin",
+            secret=access_token,
+            config={"urn": urn},
+            refresh_token=payload.get("refresh_token"),
+            expires_at=linkedin_oauth.expiry_from_payload(payload),
+            actor_id=user_id,
+        )
+    except credential_service.CredentialError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return RedirectResponse(
+        f"{settings.public_app_url.rstrip('/')}/profile?linkedin=connected",
+        status_code=302,
+    )
 
 
 @router.get("/me", response_model=UserOut)

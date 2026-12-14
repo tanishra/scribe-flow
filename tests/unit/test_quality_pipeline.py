@@ -199,6 +199,7 @@ async def test_publishing_gate_blocks_unsupported_open_book_claims() -> None:
 
     from app.application.errors import ApplicationError
     from app.application.use_cases.publish_post import PublishPost
+    from app.database import get_session
     from app.ports.publishers import PublisherRegistry
     from app.schemas.db_models import Blog
     from app.services.credential_service import ResolvedCredential
@@ -220,18 +221,19 @@ async def test_publishing_gate_blocks_unsupported_open_book_claims() -> None:
             }
         ),
     )
-    use_case = PublishPost(
-        None,  # type: ignore[arg-type]
-        PublisherRegistry({"devto": FakePublisher()}),
-        credential=ResolvedCredential(
-            id=1,
-            provider="devto",
-            secret="secret",
-        ),
-    )
+    with next(get_session()) as session:
+        use_case = PublishPost(
+            session,
+            PublisherRegistry({"devto": FakePublisher()}),
+            credential=ResolvedCredential(
+                id=1,
+                provider="devto",
+                secret="secret",
+            ),
+        )
 
-    with pytest.raises(ApplicationError):
-        await use_case.execute("devto", blog, "body")
+        with pytest.raises(ApplicationError):
+            await use_case.execute("devto", blog, "body")
 
 
 @pytest.mark.asyncio

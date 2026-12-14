@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from datetime import datetime
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from sqlmodel import Session
 
 from ...container import get_container
@@ -52,22 +54,28 @@ async def publish_to_linkedin(
     teaser_text: str = Body(..., embed=True),
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
+    scheduled_at: datetime | None = Query(default=None),
 ):
     db_blog = require_owned_blog(
         BlogRepository(session).get(job_id),
         current_user,
     )
     credential = resolve_credential(session, current_user.id or 0, "linkedin")
-    url = await publish(
+    result = await publish(
         "linkedin",
         session,
         db_blog,
         credential,
         teaser_text,
+        user_id=current_user.id or 0,
+        is_admin=current_user.is_admin,
         title=db_blog.title,
+        scheduled_at=scheduled_at,
     )
     return {
         "status": "success",
         "message": "Successfully posted to LinkedIn!",
-        "url": url,
+        "url": result.url,
+        "publication_id": result.publication_id,
+        "publication_status": result.status,
     }

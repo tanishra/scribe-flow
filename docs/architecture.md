@@ -21,6 +21,9 @@ This document describes the current system and the target shape we are moving to
 - Golden-set evals run in CI and persist `eval_runs`.
 - Model roles route cheap/strong models; moderation and PII gates run before
   publishing.
+- Publishing uses a durable `publications` outbox with idempotency keys,
+  retries, dead-letter state, and a dedicated worker path.
+- LinkedIn OAuth and refresh tokens live in the encrypted credential vault.
 - Progress streams from the Postgres event log through resumable SSE.
 - External services: OpenAI, Gemini, Tavily, Razorpay, Gmail SMTP, Dev.to, Hashnode, Medium, LinkedIn.
 
@@ -108,6 +111,10 @@ app/
   services/eval_service.py # eval harness and regression gates
   services/judge_service.py # factuality/grounding rubric
   services/usage_service.py # usage/cost persistence
+  services/publication_service.py # outbox attempts, retries, token refresh
+  services/publishing_content.py # CDN/signed asset URLs for publishing
+  domain/publishing.py # content versions, idempotency, retry backoff
+  domain/publishing_renderers.py # per-platform payload renderers
   services/moderation_service.py # moderation/PII/originality gate helpers
   adapters/url_checker.py # HTTP liveness checker
   adapters/openai_moderation.py # provider moderation adapter
@@ -117,7 +124,7 @@ app/
     routes/        # jobs, blogs, assets
     dto.py         # HTTP request/response models
   routers/         # feature routers: auth, payment, admin, support
-    publishing/    # one module per external platform
+    publishing/    # one module per external platform + status/retry
   container.py     # composition root
 ```
 
@@ -157,6 +164,23 @@ in tests are preserved through thin compatibility shims where useful.
 - `usage_events` records provider/model/operation/plan/tokens/images/cost/variant.
 - `eval_runs` stores golden-set metrics and judge scores.
 - `evals/run_eval.py --fake --check` is the CI regression gate.
+
+### Publishing
+
+- `app/ports/publishers.py` defines `publish`, `validate`, and `refresh`.
+- `app/adapters/publishers.py` contains one adapter per platform.
+- `publications` stores one durable intent per `(job, platform, content
+  version)` with a unique idempotency key.
+- `PublicationService` owns attempt/retry/dead-letter transitions and token
+  refresh.
+- `workers/publishing_worker.py` processes queued, scheduled, and due retry
+  rows; a cron refreshes expiring LinkedIn tokens.
+- Claims are atomic. A `publishing` row whose lock is older than 15 minutes is
+  treated as a crashed attempt and re-enqueued.
+- `prepare_content` prefers CDN URLs and marks published assets public; without
+  a CDN it uses 7-day signed URLs.
+- `GET /publish/status/{job_id}` and
+  `POST /publish/publications/{id}/retry` expose status and recovery.
 
 ## Request flow (current)
 

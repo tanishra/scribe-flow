@@ -43,3 +43,5 @@ Source: [`Review.md`](../Review.md) §8. Update the status and add a PR link as 
 | S35 | P1 | Articles could repeat, miss budgets, or publish unsupported claims silently | 13 | Fixed (Week 13) | Editor pass, word/bullet checks, citation registry/liveness, quality report, publishing gate |
 | S36 | P1 | Runaway AI cost and no per-job cost visibility | 14 | Fixed (Week 14) | `usage_events`, token/image budgets, model routing, admin cost endpoints |
 | S37 | P1 | Unsafe, PII, or plagiarized content could publish | 14 | Fixed (Week 14) | Moderation/PII gate, originality overlap, citation gate |
+| S38 | P1 | Publishing could duplicate or lose attempts with no audit/retry | 15 | Fixed (Week 15) | `publications` outbox, idempotency keys, retries, dead-letter, status/retry API |
+| S39 | P1 | LinkedIn OAuth/refresh and token lifecycle missing | 15 | Fixed (Week 15) | OAuth state/callback, encrypted refresh token, refresh job |

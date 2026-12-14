@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from sqlmodel import select
 
 from ..schemas.db_models import IntegrationCredential
@@ -33,3 +35,19 @@ class CredentialRepository(Repository):
     def add(self, credential: IntegrationCredential) -> IntegrationCredential:
         self.session.add(credential)
         return credential
+
+    def list_expiring(
+        self,
+        provider: str,
+        before: datetime,
+    ) -> list[IntegrationCredential]:
+        return list(
+            self.session.exec(
+                select(IntegrationCredential).where(
+                    IntegrationCredential.provider == provider,
+                    IntegrationCredential.status == "active",
+                    IntegrationCredential.expires_at.is_not(None),
+                    IntegrationCredential.expires_at <= before,
+                )
+            ).all()
+        )

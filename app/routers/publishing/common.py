@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import re
-
 from fastapi import HTTPException
 from sqlmodel import Session
 
+from ...application.dto import PublishResult
 from ...application.errors import ApplicationError
 from ...container import get_container
 from ...modules.publishing import PublishPost
@@ -14,8 +13,7 @@ from ...ports.publishers import PublisherError
 from ...schemas.db_models import Blog, User
 from ...services import credential_service, storage_service
 from ...services.logging_service import logger
-
-_ASSET_PATH_RE = re.compile(r"/api/v1/assets/([A-Za-z0-9._-]+)/([^)\s\"']+)")
+from ...services.publishing_content import prepare_content
 
 
 def require_owned_blog(db_blog: Blog | None, current_user: User) -> Blog:
@@ -34,25 +32,18 @@ def read_blog_content(db_blog: Blog) -> str:
 
 
 def absolute_asset_urls(content: str, backend_url: str, db_blog: Blog) -> str:
-    backend_url = backend_url.rstrip("/")
+    # Compatibility wrapper for callers that only have the blog metadata.
+    from sqlmodel import Session
 
-    def replace(match: re.Match) -> str:
-        job_id, raw_filename = match.group(1), match.group(2)
-        filename = raw_filename.split("?", 1)[0]
-        try:
-            signed = storage_service.signed_asset_url(
-                db_blog.user_id,
-                job_id,
-                filename,
-                expires_seconds=7 * 24 * 60 * 60,
-            )
-        except ValueError:
-            signed = None
-        if signed:
-            return signed if signed.startswith("http") else f"{backend_url}{signed}"
-        return f"{backend_url}{match.group(0)}"
+    from ...database import engine
 
-    return _ASSET_PATH_RE.sub(replace, content)
+    with Session(engine) as session:
+        return prepare_content(
+            content,
+            db_blog,
+            session,
+            backend_url=backend_url,
+        )
 
 
 def resolve_credential(session: Session, user_id: int, provider: str):
@@ -74,21 +65,28 @@ async def publish(
     credential,
     content: str,
     *,
+    user_id: int,
+    is_admin: bool,
     title: str,
     existing_url: str | None = None,
-) -> str:
+    scheduled_at=None,
+) -> PublishResult:
     try:
         result = await PublishPost(
             session,
             get_container().publishers,
             credential=credential,
             moderation=get_container().moderation,
+            user_id=user_id,
+            is_admin=is_admin,
+            queue=get_container().queue,
         ).execute(
             provider,
             db_blog,
             content,
             title=title,
             existing_url=existing_url,
+            scheduled_at=scheduled_at,
         )
     except ApplicationError as exc:
         raise HTTPException(
@@ -101,4 +99,4 @@ async def publish(
             status_code=exc.status_code,
             detail=str(exc),
         ) from exc
-    return result.url
+    return result

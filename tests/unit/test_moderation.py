@@ -2,6 +2,7 @@ import pytest
 
 from app.application.errors import ApplicationError
 from app.application.use_cases.publish_post import PublishPost
+from app.database import get_session
 from app.ports.moderation import ModerationResult
 from app.ports.publishers import PublisherRegistry
 from app.schemas.db_models import Blog
@@ -51,12 +52,17 @@ async def test_publishing_blocks_flagged_content() -> None:
         title="Safety",
         status="completed",
     )
-    use_case = PublishPost(
-        None,  # type: ignore[arg-type]
-        PublisherRegistry({"devto": FakePublisher()}),
-        credential=ResolvedCredential(id=1, provider="devto", secret="secret"),
-        moderation=ModerationService(FlaggedModeration()),
-    )
+    with next(get_session()) as session:
+        use_case = PublishPost(
+            session,
+            PublisherRegistry({"devto": FakePublisher()}),
+            credential=ResolvedCredential(
+                id=1,
+                provider="devto",
+                secret="secret",
+            ),
+            moderation=ModerationService(FlaggedModeration()),
+        )
 
-    with pytest.raises(ApplicationError):
-        await use_case.execute("devto", blog, "content")
+        with pytest.raises(ApplicationError):
+            await use_case.execute("devto", blog, "content")

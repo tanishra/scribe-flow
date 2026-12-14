@@ -106,6 +106,34 @@ async def enqueue_recovery_job(
     return job is not None
 
 
+async def enqueue_publication_job(
+    publication_id: int,
+    defer_seconds: float | None = None,
+    *,
+    suffix: str = "",
+) -> bool:
+    """Enqueue one publication attempt with a unique or deterministic id."""
+    try:
+        pool = await get_pool()
+        job = await pool.enqueue_job(
+            "publish_publication_job",
+            publication_id,
+            _job_id=f"publish:{publication_id}:{suffix or uuid4().hex}",
+            _defer_by=defer_seconds,
+        )
+    except QueueUnavailable:
+        raise
+    except Exception as exc:
+        logger.error(
+            "Failed to enqueue publication %s: %s",
+            publication_id,
+            exc,
+        )
+        await close_pool()
+        raise QueueUnavailable("The job queue is unavailable.") from exc
+    return job is not None
+
+
 async def queue_ready() -> bool:
     global _pool
     try:
