@@ -10,8 +10,10 @@ from app.schemas.models import (
     Plan,
     RouterDecision,
     SectionType,
+    SEOData,
     Task,
 )
+from app.schemas.quality import SectionRepairResult
 
 
 def test_prompt_required_fields_exist_in_schemas() -> None:
@@ -21,6 +23,8 @@ def test_prompt_required_fields_exist_in_schemas() -> None:
         "orchestrator": Plan,
         "worker": Task,
         "decide_images": ImageDecision,
+        "editor": SectionRepairResult,
+        "seo": SEOData,
     }
     for name, model in models.items():
         spec = prompt_registry.get(name)

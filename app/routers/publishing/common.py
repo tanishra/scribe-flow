@@ -7,6 +7,7 @@ import re
 from fastapi import HTTPException
 from sqlmodel import Session
 
+from ...application.errors import ApplicationError
 from ...container import get_container
 from ...modules.publishing import PublishPost
 from ...ports.publishers import PublisherError
@@ -88,6 +89,11 @@ async def publish(
             title=title,
             existing_url=existing_url,
         )
+    except ApplicationError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=str(exc),
+        ) from exc
     except PublisherError as exc:
         logger.error("%s publishing failed: %s", provider, exc)
         raise HTTPException(

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import operator
-from typing import Annotated, Dict, List, Literal, Optional, TypedDict
+from typing import Annotated, Any, Dict, List, Literal, Optional, TypedDict
 
 from pydantic import BaseModel, Field
 
@@ -92,8 +92,11 @@ class ImageTask(BaseModel):
     topic: str
 
 class SEOData(BaseModel):
-    meta_description: str = Field(..., description="SEO meta description (150-160 chars)")
-    keywords: str = Field(..., description="Comma-separated SEO keywords")
+    meta_description: str = Field(default="", description="SEO meta description (150-160 chars)")
+    keywords: str = Field(default="", description="Comma-separated SEO keywords")
+    slug: str = Field(default="", description="URL slug")
+    keyword_clusters: List[str] = Field(default_factory=list)
+    schema_markup: Dict[str, Any] = Field(default_factory=dict)
 
 class State(TypedDict):
     topic: str
@@ -106,8 +109,10 @@ class State(TypedDict):
     # Use operator.add to ensure research evidence is preserved in the state
     evidence: Annotated[List[EvidenceItem], operator.add] 
     plan: Optional[Plan]
-    sections: Annotated[List[tuple[int, str]], operator.add]
+    sections: List[tuple[int, str]]
     merged_md: str
+    edited_md: str
+    quality: Dict[str, Any]
     md_with_placeholders: str
     image_specs: List[dict]
     image_results: Annotated[List[tuple[str, str, bool, int]], operator.add]

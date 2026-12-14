@@ -13,15 +13,15 @@ graph TD;
 	router(router)
 	research(research)
 	orchestrator(orchestrator)
-	worker(worker)
+	writer(writer)
 	reducer(reducer)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> router;
-	orchestrator -.-> worker;
+	orchestrator --> writer;
 	research --> orchestrator;
 	router -.-> orchestrator;
 	router -.-> research;
-	worker --> reducer;
+	writer --> reducer;
 	reducer --> __end__;
 	classDef default fill:#f2f0ff,line-height:1.2
 	classDef first fill-opacity:0

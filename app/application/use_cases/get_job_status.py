@@ -49,4 +49,8 @@ class GetJobStatus:
             share_url=(
                 self.settings.share_url(blog.job_id) if blog.is_public else None
             ),
+            slug=blog.slug,
+            quality=(
+                json.loads(blog.quality_json) if blog.quality_json else None
+            ),
         )

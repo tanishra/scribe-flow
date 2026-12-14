@@ -1,3 +1,4 @@
+import json
 from uuid import uuid4
 
 import pytest
@@ -211,3 +212,47 @@ def test_stream_requires_matching_token(client, storage):
     assert missing.status_code == 422
     assert invalid.status_code == 401
     assert wrong_user.status_code == 404
+
+
+def test_public_render_includes_json_ld_schema(client, storage):
+    owner = create_user()
+    blog = _create_blog(owner, is_public=True)
+    with next(get_session()) as session:
+        stored = session.get(Blog, blog.id)
+        stored.seo_json = json.dumps(
+            {
+                "schema_markup": {
+                    "@context": "https://schema.org",
+                    "@type": "Article",
+                    "headline": "A Blog",
+                }
+            }
+        )
+        session.add(stored)
+        session.commit()
+
+    response = client.get(f"/api/v1/public/render/{blog.job_id}")
+
+    assert response.status_code == 200
+    assert "application/ld+json" in response.text
+    assert '"@type": "Article"' in response.text
+
+
+def test_job_status_includes_quality_and_slug(client, storage):
+    owner = create_user()
+    blog = _create_blog(owner)
+    with next(get_session()) as session:
+        stored = session.get(Blog, blog.id)
+        stored.slug = "quality-post"
+        stored.quality_json = json.dumps({"duplication": 0.0})
+        session.add(stored)
+        session.commit()
+
+    response = client.get(
+        f"/api/v1/status/{blog.job_id}",
+        headers=auth_headers(owner),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["slug"] == "quality-post"
+    assert response.json()["quality"]["duplication"] == 0.0

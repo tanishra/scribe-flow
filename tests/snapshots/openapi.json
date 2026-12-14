@@ -602,6 +602,15 @@
             ],
             "title": "Plan"
           },
+          "quality": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality"
+          },
           "share_url": {
             "anyOf": [
               {
@@ -612,6 +621,17 @@
               }
             ],
             "title": "Share Url"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
           },
           "status": {
             "title": "Status",
