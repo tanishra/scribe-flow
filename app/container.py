@@ -11,6 +11,7 @@ from typing import Any, Optional
 
 from .adapters.clock import SystemClock
 from .adapters.events_postgres import event_bus
+from .adapters.fallback_llm import FallbackLLM
 from .adapters.gemini_image import GeminiImageGenerator
 from .adapters.ids import UuidGenerator
 from .adapters.kms_store import KMSStore
@@ -84,7 +85,10 @@ def build_container(settings: Settings | None = None) -> Container:
         settings=resolved,
         clock=SystemClock(),
         ids=UuidGenerator(),
-        llm=OpenAILLM(resolved),
+        llm=FallbackLLM(
+            OpenAILLM(resolved, model=resolved.openai_model),
+            OpenAILLM(resolved, model=resolved.openai_fallback_model),
+        ),
         search=TavilySearch(),
         image_generator=GeminiImageGenerator(resolved),
         queue=RedisQueue(),

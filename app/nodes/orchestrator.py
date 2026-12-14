@@ -5,6 +5,7 @@ from ..ports.events import emit_event
 from ..ports.llm import LLM
 from ..prompts.templates import ORCHESTRATION_PROMPT
 from ..schemas.models import Plan, State
+from ..schemas.node_io import OrchestratorInput, OrchestratorOutput
 from ..services.logging_service import logger
 
 
@@ -14,10 +15,11 @@ class OrchestratorNode:
 
     async def __call__(self, state: State) -> dict:
         logger.info("--- ORCHESTRATOR NODE START ---")
+        payload = OrchestratorInput.model_validate(state)
         planner = self.llm.with_structured_output(Plan)
-        evidence = state.get("evidence", [])
-        mode = state.get("mode", "closed_book")
-        requested_tone = state.get("user_tone", "Professional")
+        evidence = payload.evidence
+        mode = payload.mode
+        requested_tone = payload.user_tone
 
         logger.info(f"Planning blog for topic with {len(evidence)} evidence items in {mode} mode. Tone: {requested_tone}")
         await emit_event(
@@ -33,7 +35,7 @@ class OrchestratorNode:
                 SystemMessage(content=ORCHESTRATION_PROMPT),
                 HumanMessage(
                     content=(
-                        f"Topic: {state['topic']}\n"
+                        f"Topic: {payload.topic}\n"
                         f"Requested Tone: {requested_tone}\n"
                         f"Mode: {mode}\n"
                         f"Evidence (ONLY use for fresh claims; may be empty):"
@@ -47,10 +49,8 @@ class OrchestratorNode:
         logger.info(f"Plan generated: '{plan.blog_title}' with {len(plan.tasks)} tasks.")
         await emit_event("plan_created", {"plan": plan.model_dump()})
         await emit_event("thought", {"message": plan.reasoning})
-        return {
-            "plan": plan,
-            "thought": plan.reasoning
-        }
+        output = OrchestratorOutput(plan=plan, thought=plan.reasoning)
+        return {"plan": output.plan, "thought": output.thought}
 
 def fanout(state: State):
     tasks = state["plan"].tasks

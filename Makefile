@@ -38,6 +38,9 @@ run-worker:
 migrate:
 	alembic upgrade head
 
+checkpoints:
+	python scripts/setup_checkpoints.py
+
 seed:
 	python scripts/seed_dev.py
 

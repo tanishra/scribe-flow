@@ -4,6 +4,7 @@ from ..ports.events import emit_event
 from ..ports.llm import LLM
 from ..prompts.templates import ROUTER_SYSTEM
 from ..schemas.models import RouterDecision, State
+from ..schemas.node_io import RouterInput, RouterOutput
 from ..services.logging_service import logger
 
 
@@ -12,7 +13,8 @@ class RouterNode:
         self.llm = llm
 
     async def __call__(self, state: State) -> dict:
-        topic = state["topic"]
+        payload = RouterInput.model_validate(state)
+        topic = payload.topic
         logger.info("--- ROUTER NODE START ---")
         logger.info(f"Processing topic: {topic}")
         await emit_event(
@@ -33,12 +35,12 @@ class RouterNode:
             logger.debug(f"Generated queries: {decision.queries}")
         await emit_event("thought", {"message": decision.reasoning})
 
-        return {
-            "needs_research": decision.needs_research,
-            "mode": decision.mode,
-            "queries": decision.queries,
-            "thought": decision.reasoning
-        }
+        return RouterOutput(
+            needs_research=decision.needs_research,
+            mode=decision.mode,
+            queries=decision.queries,
+            thought=decision.reasoning,
+        ).model_dump()
 
 def route_next(state: State) -> str:
     next_node = "research" if state["needs_research"] else "orchestrator"

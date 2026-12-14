@@ -21,6 +21,12 @@ CancelCheck = Callable[[], bool]
 GenerationCancelled = JobCancelled
 
 
+class OutlineApprovalRequired(RuntimeError):
+    def __init__(self, payload):
+        super().__init__("Outline approval is required before generation can continue.")
+        self.payload = payload
+
+
 @dataclass
 class GenerationOutput:
     plan: Any = None
@@ -49,6 +55,8 @@ async def execute_generation(
     *,
     should_cancel: Optional[CancelCheck] = None,
     container: Container | None = None,
+    resume: bool = False,
+    approval: dict | bool | None = None,
 ) -> GenerationOutput:
     """Run the graph under an event-log context and return the final state."""
     if should_cancel and should_cancel():
@@ -63,9 +71,14 @@ async def execute_generation(
             user_id=user_id,
             job_id=job_id,
             container=resolved,
+            resume=resume,
+            approval=approval,
         )
     finally:
         reset_events(token)
+
+    if final_state.get("__interrupt__"):
+        raise OutlineApprovalRequired(final_state["__interrupt__"])
 
     output = GenerationOutput(
         plan=final_state.get("plan"),

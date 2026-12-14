@@ -1,9 +1,9 @@
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import engine_from_config, pool
 from sqlmodel import SQLModel
 
+from alembic import context
 from app.schemas import db_models  # noqa: F401  (populates SQLModel metadata)
 from app.settings import get_settings
 
@@ -17,6 +17,16 @@ if config.config_file_name is not None:
 target_metadata = SQLModel.metadata
 
 
+def include_object(object, name, type_, reflected, compare_to):
+    """Ignore LangGraph checkpoint tables managed by the checkpointer."""
+    if type_ == "table" and name.startswith("checkpoint"):
+        return False
+    table = getattr(object, "table", None)
+    if type_ == "index" and table is not None and table.name.startswith("checkpoint"):
+        return False
+    return True
+
+
 def run_migrations_offline() -> None:
     url = config.get_main_option("sqlalchemy.url")
     context.configure(
@@ -26,6 +36,7 @@ def run_migrations_offline() -> None:
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
         render_as_batch=True,
+        include_object=include_object,
     )
 
     with context.begin_transaction():
@@ -45,6 +56,7 @@ def run_migrations_online() -> None:
             target_metadata=target_metadata,
             compare_type=True,
             render_as_batch=True,
+            include_object=include_object,
         )
 
         with context.begin_transaction():

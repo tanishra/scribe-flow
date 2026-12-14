@@ -41,6 +41,15 @@ def _reset_rate_limiter():
 
 
 @pytest.fixture(autouse=True)
+def _reset_checkpointer():
+    from app.graph.checkpoint import reset_checkpointer
+
+    reset_checkpointer()
+    yield
+    reset_checkpointer()
+
+
+@pytest.fixture(autouse=True)
 def _reset_storage_adapter():
     from app.services import storage_service
 

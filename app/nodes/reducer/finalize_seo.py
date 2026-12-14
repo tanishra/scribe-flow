@@ -7,6 +7,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from ...ports.events import emit_event
 from ...ports.llm import LLM
 from ...schemas.models import SEOData, State
+from ...schemas.node_io import FinalizeInput, FinalizeOutput
 from ...services import storage_service
 from ...services.logging_service import logger
 
@@ -24,11 +25,12 @@ class FinalizeSeo:
                 "message": "Finalizing blog, integrating images, and optimizing SEO...",
             },
         )
-        plan = state["plan"]
+        data = FinalizeInput.model_validate(state)
+        plan = data.plan
         sections_map = {
-            task_id: content for task_id, content in state["sections"]
+            task_id: content for task_id, content in data.sections
         }
-        image_results = state.get("image_results", [])
+        image_results = data.image_results
 
         for placeholder, replacement, _success, task_id in image_results:
             if task_id in sections_map:
@@ -68,8 +70,8 @@ class FinalizeSeo:
             seo_data = {"meta_description": "", "keywords": ""}
 
         blog_key = storage_service.write_blog(
-            int(state.get("user_id") or 0),
-            str(state.get("job_id") or ""),
+            data.user_id,
+            data.job_id,
             final_md,
         )
         logger.info("Final blog written to %s", blog_key)
@@ -83,4 +85,4 @@ class FinalizeSeo:
             "thought",
             {"message": "Blog completely finished with all visuals integrated!"},
         )
-        return {"final": final_md, "seo": seo_data}
+        return FinalizeOutput(final=final_md, seo=seo_data).model_dump()

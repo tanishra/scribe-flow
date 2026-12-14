@@ -12,6 +12,7 @@ from ...ports.ids import IdGenerator
 from ...ports.llm import LLM
 from ...prompts.templates import DECIDE_IMAGES_SYSTEM
 from ...schemas.models import ImageDecisionList, State
+from ...schemas.node_io import DecideImagesInput, DecideImagesOutput
 from ...services.logging_service import logger
 
 
@@ -29,10 +30,10 @@ class DecideImages:
                 "message": "Visual Strategist is deciding on image placements...",
             },
         )
-        plan = state["plan"]
+        data = DecideImagesInput.model_validate(state)
         tasks_summary = [
             {"id": task.id, "title": task.title, "goal": task.goal}
-            for task in plan.tasks
+            for task in data.plan.tasks
         ]
 
         try:
@@ -66,10 +67,10 @@ class DecideImages:
                     ]
                 },
             )
-            return {"image_specs": image_mappings}
+            return DecideImagesOutput(image_specs=image_mappings).model_dump()
         except Exception as exc:
             logger.error("Failed to decide images: %s", exc)
-            return {"image_specs": []}
+            return DecideImagesOutput().model_dump()
 
     def fanout(self, state: State):
         specs = state.get("image_specs", [])

@@ -1,6 +1,8 @@
 import asyncio
 
 from .container import Container, get_container
+from .domain.budgets import bind_budget, reset_budget
+from .graph.checkpoint import get_checkpointer, thread_config
 from .graph.workflow import create_workflow
 from .services.logging_service import logger
 
@@ -30,6 +32,8 @@ async def run_workflow(
     job_id: str = "local",
     *,
     container: Container | None = None,
+    resume: bool = False,
+    approval: dict | bool | None = None,
 ) -> dict:
     """Run the LangGraph workflow and return its final state.
 
@@ -41,10 +45,28 @@ async def run_workflow(
     logger.info("==================================================")
 
     resolved = container or get_container()
-    app = create_workflow(resolved)
-    final_state = await app.ainvoke(
-        _initial_state(topic, tone, user_id, job_id)
+    checkpointer = await get_checkpointer(resolved.settings)
+    app = create_workflow(resolved, checkpointer)
+    config = thread_config(job_id)
+    graph_input = _initial_state(topic, tone, user_id, job_id)
+    if approval is not None:
+        from langgraph.types import Command
+
+        graph_input = Command(resume=approval)
+    elif resume:
+        snapshot = await app.aget_state(config)
+        if snapshot and snapshot.values:
+            graph_input = None
+
+    budget_tokens = bind_budget(
+        token_limit=resolved.settings.job_token_budget,
+        cost_limit_usd=resolved.settings.job_cost_budget_usd,
+        node_token_limit=resolved.settings.node_token_budget,
     )
+    try:
+        final_state = await app.ainvoke(graph_input, config)
+    finally:
+        reset_budget(budget_tokens)
 
     logger.info(
         "Final state captured with %s evidence items.",

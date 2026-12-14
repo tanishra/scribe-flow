@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ...ports.events import emit_event
 from ...ports.images import ImageGenerator
-from ...schemas.models import ImageSpec
+from ...schemas.node_io import ImageInput, ImageOutput
 from ...services import storage_service
 from ...services.logging_service import logger
 
@@ -14,9 +14,10 @@ class GenerateImage:
         self.image_generator = image_generator
 
     async def __call__(self, payload: dict) -> dict:
-        spec = ImageSpec(**payload["spec"])
-        user_id = int(payload.get("user_id") or 0)
-        job_id = str(payload.get("job_id") or "")
+        data = ImageInput.model_validate(payload)
+        spec = data.spec
+        user_id = data.user_id
+        job_id = data.job_id
 
         logger.info("--- IMAGE WORKER START: %s ---", spec.filename)
         await emit_event(
@@ -78,16 +79,16 @@ class GenerateImage:
                 )
             },
         )
-        return {
-            "image_results": [
+        return ImageOutput(
+            image_results=[
                 (
                     spec.placeholder,
                     replacement_md,
                     success,
-                    payload.get("task_id"),
+                    data.task_id,
                 )
             ]
-        }
+        ).model_dump()
 
 
 ImageWorkerNode = GenerateImage

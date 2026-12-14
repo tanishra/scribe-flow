@@ -1,7 +1,10 @@
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import RetryPolicy
 
-from ..container import Container
+from ..domain.budgets import BudgetExceeded
+from ..domain.jobs import JobCancelled
 from ..nodes.orchestrator import OrchestratorNode, fanout
+from ..nodes.outline import OutlineApproval
 from ..nodes.reducer import ImageWorkerNode, ReducerNode
 from ..nodes.researcher import ResearcherNode
 from ..nodes.router import RouterNode, route_next
@@ -9,50 +12,131 @@ from ..nodes.worker import WorkerNode
 from ..schemas.models import State
 
 
-def create_workflow(container: Container):
+def create_workflow(container, checkpointer=None):
+    settings = container.settings
+    retry_policy = RetryPolicy(
+        max_attempts=settings.graph_node_retry_attempts,
+        initial_interval=settings.graph_node_retry_initial_seconds,
+        backoff_factor=2.0,
+        max_interval=settings.graph_node_retry_max_seconds,
+        jitter=True,
+        retry_on=lambda exc: not isinstance(
+            exc,
+            (BudgetExceeded, JobCancelled),
+        ),
+    )
+    timeout = settings.graph_node_timeout_seconds
+
     # Initialize nodes with ports from the composition root.
     router = RouterNode(container.llm)
-    researcher = ResearcherNode(container.llm, container.search)
+    researcher = ResearcherNode(
+        container.llm,
+        container.search,
+        settings=settings,
+    )
     orchestrator = OrchestratorNode(container.llm)
+    outline = OutlineApproval()
     worker = WorkerNode(container.llm)
     reducer = ReducerNode(container.llm, container.ids)
     image_worker = ImageWorkerNode(container.image_generator)
 
     # --- Reducer Subgraph (Optimized with Fanout) ---
     reducer_graph = StateGraph(State)
-    reducer_graph.add_node("merge_content", reducer.merge_content)
-    reducer_graph.add_node("decide_images", reducer.decide_images)
-    reducer_graph.add_node("image_worker", image_worker)
-    reducer_graph.add_node("finalize_blog", reducer.finalize_blog)
+    reducer_graph.add_node(
+        "merge_content",
+        reducer.merge_content,
+        retry_policy=retry_policy,
+        timeout=timeout,
+    )
+    reducer_graph.add_node(
+        "decide_images",
+        reducer.decide_images,
+        retry_policy=retry_policy,
+        timeout=timeout,
+    )
+    reducer_graph.add_node(
+        "image_worker",
+        image_worker,
+        retry_policy=retry_policy,
+        timeout=timeout,
+    )
+    reducer_graph.add_node(
+        "finalize_blog",
+        reducer.finalize_blog,
+        retry_policy=retry_policy,
+        timeout=timeout,
+    )
 
     reducer_graph.add_edge(START, "merge_content")
     reducer_graph.add_edge("merge_content", "decide_images")
-    
-    # Fanout Images: decide_images -> image_worker (multiple) -> finalize_blog
     reducer_graph.add_conditional_edges(
-        "decide_images", 
-        reducer.fanout_images, 
-        ["image_worker", "finalize_blog"]
+        "decide_images",
+        reducer.fanout_images,
+        ["image_worker", "finalize_blog"],
     )
     reducer_graph.add_edge("image_worker", "finalize_blog")
     reducer_graph.add_edge("finalize_blog", END)
-    
+
     reducer_subgraph = reducer_graph.compile()
 
     # --- Main Graph ---
     graph = StateGraph(State)
-    graph.add_node("router", router)
-    graph.add_node("research", researcher)
-    graph.add_node("orchestrator", orchestrator)
-    graph.add_node("worker", worker)
-    graph.add_node("reducer", reducer_subgraph)
+    graph.add_node(
+        "router",
+        router,
+        retry_policy=retry_policy,
+        timeout=timeout,
+    )
+    graph.add_node(
+        "research",
+        researcher,
+        retry_policy=retry_policy,
+        timeout=timeout,
+    )
+    graph.add_node(
+        "orchestrator",
+        orchestrator,
+        retry_policy=retry_policy,
+        timeout=timeout,
+    )
+    graph.add_node(
+        "worker",
+        worker,
+        retry_policy=retry_policy,
+        timeout=timeout,
+    )
+    graph.add_node(
+        "reducer",
+        reducer_subgraph,
+        retry_policy=retry_policy,
+        timeout=timeout * 2,
+    )
 
     graph.add_edge(START, "router")
-    graph.add_conditional_edges("router", route_next, {"research": "research", "orchestrator": "orchestrator"})
+    graph.add_conditional_edges(
+        "router",
+        route_next,
+        {"research": "research", "orchestrator": "orchestrator"},
+    )
     graph.add_edge("research", "orchestrator")
 
-    graph.add_conditional_edges("orchestrator", fanout, ["worker"])
+    if settings.enable_outline_approval:
+        graph.add_node(
+            "outline_approval",
+            outline,
+            retry_policy=retry_policy,
+            timeout=timeout,
+        )
+        graph.add_edge("orchestrator", "outline_approval")
+        graph.add_conditional_edges(
+            "outline_approval",
+            fanout,
+            ["worker"],
+        )
+    else:
+        graph.add_conditional_edges("orchestrator", fanout, ["worker"])
+
     graph.add_edge("worker", "reducer")
     graph.add_edge("reducer", END)
 
-    return graph.compile()
+    return graph.compile(checkpointer=checkpointer)
