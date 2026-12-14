@@ -44,7 +44,10 @@ class Settings(BaseSettings):
 
     # Application
     environment: Environment = "development"
+    app_version: str = "dev"
     log_level: str = "INFO"
+    log_json: bool = True
+    log_file_enabled: bool = True
     secret_key: str = Field(default="dev-only-insecure-secret-change-me")
     encryption_key: str | None = None
 
@@ -167,6 +170,13 @@ class Settings(BaseSettings):
     linkedin_redirect_uri: str | None = None
 
     # Observability
+    metrics_enabled: bool = True
+    metrics_token: str | None = None
+    sentry_dsn: str | None = None
+    sentry_traces_sample_rate: float = 0.05
+    otel_exporter_otlp_endpoint: str | None = None
+    otel_exporter_otlp_headers: str | None = None
+    otel_traces_sample_ratio: float = 1.0
     langsmith_tracing: bool = False
     langsmith_endpoint: str = "https://api.smith.langchain.com"
     langsmith_api_key: str | None = None
@@ -250,6 +260,9 @@ class Settings(BaseSettings):
             raise ValueError("ASSET_RETENTION_DAYS must be greater than zero")
         if self.max_asset_bytes <= 0:
             raise ValueError("MAX_ASSET_BYTES must be greater than zero")
+        for name in ("sentry_traces_sample_rate", "otel_traces_sample_ratio"):
+            if not 0.0 <= getattr(self, name) <= 1.0:
+                raise ValueError(f"{name.upper()} must be between 0 and 1")
 
         positive_graph_settings = (
             "react_max_steps",

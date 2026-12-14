@@ -6,10 +6,10 @@
 # The audit becomes blocking in Week 4 and again before launch.
 
 # Web / API
-fastapi==0.128.0
+fastapi==0.168.0
 uvicorn[standard]==0.40.0
 gunicorn==23.0.0
-python-multipart==0.0.21
+python-multipart==0.0.31
 
 # Data and object storage
 sqlmodel==0.0.34
@@ -21,19 +21,19 @@ boto3==1.44.23
 
 # Settings / validation
 pydantic==2.12.5
-pydantic-settings==2.12.0
-python-dotenv==1.2.1
+pydantic-settings==2.14.2
+python-dotenv==1.2.2
 email-validator==2.3.0
 
 # Auth / crypto
-python-jose[cryptography]==3.5.0
-cryptography==46.0.3
+PyJWT==2.15.1
+cryptography==50.0.0
 google-auth==2.48.0
 
 # AI / orchestration
 langchain==1.6.0
 langchain-core==1.9.4
-langchain-openai==1.1.6
+langchain-openai==1.1.14
 openai==2.54.0
 langchain-community==0.4.1
 langgraph==1.3.3
@@ -49,6 +49,18 @@ httpx==0.28.1
 razorpay==2.0.0
 Markdown==3.10.2
 nh3==0.3.8
-Pillow==12.1.0
+Pillow==13.0.0
 redis==5.3.1
 slowapi==0.1.9
+
+# Observability
+prometheus-client==0.26.0
+sentry-sdk==3.1.0
+opentelemetry-api==1.46.1
+opentelemetry-sdk==1.46.1
+opentelemetry-exporter-otlp-proto-http==1.46.1
+opentelemetry-instrumentation-fastapi==0.67b1
+opentelemetry-instrumentation-sqlalchemy==0.67b1
+opentelemetry-instrumentation-httpx==0.67b1
+opentelemetry-instrumentation-redis==0.67b1
+opentelemetry-instrumentation-botocore==0.67b1

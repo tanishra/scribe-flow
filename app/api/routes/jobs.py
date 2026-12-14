@@ -16,6 +16,7 @@ from ...database import get_session
 from ...dependencies import get_current_user, get_current_user_optional
 from ...domain.jobs import JobStatus, is_terminal
 from ...modules.generation import CancelJob, GenerateBlog
+from ...observability.metrics import record_sse
 from ...ports.queue import QueueUnavailable
 from ...rate_limit import limiter
 from ...schemas.db_models import User
@@ -121,6 +122,18 @@ def _authorize_stream(
 
 
 async def _event_generator(job_id: str, cursor: int, request: Request):
+    record_sse("started")
+    try:
+        async for event in _event_generator_inner(job_id, cursor, request):
+            yield event
+    except Exception:
+        record_sse("failed")
+        raise
+    finally:
+        record_sse("closed")
+
+
+async def _event_generator_inner(job_id: str, cursor: int, request: Request):
     last_ping = asyncio.get_running_loop().time()
     yield "retry: 2000\n\n"
     while True:

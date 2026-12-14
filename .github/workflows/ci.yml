@@ -68,14 +68,22 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Lint
         run: ruff check app tests scripts evals
+
+      - name: SAST
+        run: bandit -q -c pyproject.toml -r app workers scripts
 
       - name: Architecture
         run: lint-imports
 
       - name: Typecheck new modules
-        run: mypy app/settings.py app/middleware.py app/health.py
+        run: mypy app/settings.py app/middleware.py app/health.py app/services/logging_service.py app/observability
 
       - name: Validate migrations
         run: |
@@ -85,8 +93,7 @@ jobs:
       - name: Test
         run: pytest -q
 
-      - name: Dependency audit (informational until the Week 12 upgrade)
-        continue-on-error: true
+      - name: Dependency audit
         run: pip-audit -r requirements.txt
 
   frontend:
@@ -118,3 +125,47 @@ jobs:
         run: docker compose config > /dev/null
       - name: Build runtime image
         run: docker build -t authograph:ci .
+      - name: Runtime smoke test
+        run: |
+          docker run -d --name authograph-ci \
+            -e ENVIRONMENT=test \
+            -e WEB_CONCURRENCY=1 \
+            -e SECRET_KEY=ci-test-secret-key-that-is-long-enough \
+            -e ENCRYPTION_KEY=CHjIdjIftqEzQyay3N79-0UdP3eOLgQQCFmR4g-eatI= \
+            -e DATABASE_URL=sqlite:////tmp/authograph.db \
+            -e PUBLIC_APP_URL=http://localhost:8000 \
+            -e PUBLIC_API_URL=http://localhost:8000 \
+            -p 8000:8000 \
+            authograph:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/healthz; then break; fi
+            sleep 2
+          done
+          curl -fsS http://localhost:8000/readyz
+          curl -fsS http://localhost:8000/metrics | head -20
+      - name: Container logs
+        if: always()
+        run: docker logs authograph-ci || true
+      - name: Remove container
+        if: always()
+        run: docker rm -f authograph-ci || true
+
+  infra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+      - name: Format Terraform
+        run: terraform fmt -check -recursive infra/terraform
+      - name: Validate Terraform
+        run: |
+          terraform -chdir=infra/terraform init -backend=false
+          terraform -chdir=infra/terraform validate
+      - name: Validate observability compose
+        run: docker compose -f infra/docker-compose.observability.yml config > /dev/null
+      - name: Test Prometheus alerts
+        run: |
+          docker run --rm             -v "$PWD/infra/prometheus:/etc/prometheus:ro"             --entrypoint promtool             prom/prometheus:v2.55.1             test rules /etc/prometheus/tests.yml

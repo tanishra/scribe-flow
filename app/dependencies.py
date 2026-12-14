@@ -8,6 +8,7 @@ from .repositories.users import UserRepository
 from .schemas.db_models import Blog, User
 from .services import session_service
 from .services.auth_service import decode_access_token
+from .services.logging_service import job_id_ctx, user_id_ctx
 
 oauth2_scheme_optional = OAuth2PasswordBearer(tokenUrl="auth/token", auto_error=False)
 
@@ -57,6 +58,7 @@ def _user_from_token(token: str, session: Session) -> User | None:
 
 
 async def get_current_user(
+    request: Request,
     token: str | None = Depends(get_access_token),
     session: Session = Depends(get_session),
 ) -> User:
@@ -70,10 +72,13 @@ async def get_current_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Your account has been disabled. Please contact support.",
         )
+    request.state.user_id = user.id
+    user_id_ctx.set(str(user.id))
     return user
 
 
 async def get_current_user_optional(
+    request: Request,
     token: str | None = Depends(get_access_token),
     session: Session = Depends(get_session),
 ) -> User | None:
@@ -83,6 +88,8 @@ async def get_current_user_optional(
     user = _user_from_token(token, session)
     if user is None or not user.is_active:
         return None
+    request.state.user_id = user.id
+    user_id_ctx.set(str(user.id))
     return user
 
 
@@ -99,4 +106,5 @@ async def get_owned_blog(
     blog = BlogRepository(session).get(job_id)
     if not blog or (blog.user_id != current_user.id and not current_user.is_admin):
         raise HTTPException(status_code=404, detail="Blog not found.")
+    job_id_ctx.set(job_id)
     return blog

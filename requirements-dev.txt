@@ -14,3 +14,6 @@ mypy==1.19.1
 import-linter==2.17
 pre-commit>=3.7,<5
 pip-audit>=2.7,<3
+bandit==1.9.4
+locust==2.48.0
+moto[server]==5.2.7

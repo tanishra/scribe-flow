@@ -106,3 +106,7 @@ forbidden_modules = [
 ignore_imports = [
     "app.services.storage_service -> app.container",
 ]
+
+[tool.bandit]
+exclude_dirs = ["tests", "archive", "frontend-react", "evals", ".venv"]
+skips = ["B105", "B110"]

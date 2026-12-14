@@ -1,0 +1,52 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'authograph_payment_mismatches_current'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: AuthoGraphPaymentMismatch
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              slo: payment-integrity
+            exp_annotations:
+              summary: "Credit/payment reconciliation found a mismatch"
+              description: "Run the payment-mismatch runbook before accepting more payments."
+
+  - interval: 1m
+    input_series:
+      - series: 'authograph_queue_depth'
+        values: '60x10'
+      - series: 'authograph_queue_oldest_age_seconds'
+        values: '10x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: AuthoGraphQueueBacklog
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              slo: queue-age
+            exp_annotations:
+              summary: "Job queue backlog or oldest job age is high"
+              description: "Queue depth is above 50 or the oldest job is older than 5 minutes."
+
+  - interval: 1m
+    input_series:
+      - series: 'authograph_storage_errors_total{operation="put_blog"}'
+        values: '0+1x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: AuthoGraphStorageErrors
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              slo: storage-availability
+              operation: put_blog
+            exp_annotations:
+              summary: "Object storage errors detected"
+              description: "Writes or reads are failing; check storage capacity, credentials, and lifecycle rules."

@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import replace
 from datetime import timedelta
 
 from sqlmodel import Session
 
 from ..domain.publishing import retry_delay
+from ..observability.metrics import (
+    error_kind,
+    record_publication,
+    record_publish_failure,
+)
 from ..ports.publishers import (
     PublicationRequest,
     PublisherError,
@@ -108,6 +114,7 @@ class PublicationService:
         self.session.add(publication)
         self.session.commit()
 
+        started = time.perf_counter()
         try:
             url = await publisher.publish(request)
         except PublisherError as exc:
@@ -121,15 +128,24 @@ class PublicationService:
                 try:
                     url = await publisher.publish(refreshed)
                 except PublisherError as retry_exc:
-                    await self._record_failure(publication, retry_exc)
+                    await self._record_failure(
+                        publication,
+                        retry_exc,
+                        started=started,
+                    )
                     raise
             else:
-                await self._record_failure(publication, exc)
+                await self._record_failure(
+                    publication,
+                    exc,
+                    started=started,
+                )
                 raise
         except Exception as exc:
             await self._record_failure(
                 publication,
                 PublisherError(f"{type(exc).__name__}: {exc}"),
+                started=started,
             )
             raise
 
@@ -140,7 +156,11 @@ class PublicationService:
                 "Publisher returned an invalid URL.",
                 status_code=502,
             )
-            await self._record_failure(publication, error)
+            await self._record_failure(
+                publication,
+                error,
+                started=started,
+            )
             raise error
 
         publication.status = "published"
@@ -158,6 +178,11 @@ class PublicationService:
         )
         self.session.commit()
         self.session.refresh(publication)
+        record_publication(
+            publication.platform,
+            publication.status,
+            time.perf_counter() - started,
+        )
         return publication
 
     async def _refresh_if_needed(
@@ -200,8 +225,11 @@ class PublicationService:
         self,
         publication: PublicationRecord,
         error: PublisherError,
+        *,
+        started: float | None = None,
     ) -> None:
         now = utcnow()
+        record_publish_failure(publication.platform, error_kind(error))
         publication.last_error = str(error)[:2000]
         publication.updated_at = now
         if publication.attempts < publication.max_attempts:
@@ -219,6 +247,12 @@ class PublicationService:
         publication.locked_by = None
         self.session.add(publication)
         self.session.commit()
+        if started is not None:
+            record_publication(
+                publication.platform,
+                publication.status,
+                time.perf_counter() - started,
+            )
         if (
             publication.status == "retrying"
             and self.queue is not None

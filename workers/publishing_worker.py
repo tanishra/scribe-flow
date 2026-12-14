@@ -10,6 +10,7 @@ from app.application.errors import ApplicationError
 from app.container import get_container
 from app.database import get_session
 from app.domain.publishing import retry_delay
+from app.observability.jobs import job_run
 from app.ports.publishers import PublicationRequest, PublisherError
 from app.repositories.blogs import BlogRepository
 from app.repositories.credentials import CredentialRepository
@@ -36,7 +37,27 @@ def _dead_letter(publication, message: str) -> None:
     publication.updated_at = utcnow()
 
 
-async def publish_publication_job(_ctx, publication_id: int) -> None:
+def _publication_status(publication_id: int) -> str | None:
+    with next(get_session()) as session:
+        publication = PublicationRepository(session).get(publication_id)
+        return publication.status if publication else None
+
+
+async def publish_publication_job(
+    _ctx,
+    publication_id: int,
+    trace_headers: dict[str, str] | None = None,
+) -> None:
+    async with job_run(
+        "publication",
+        str(publication_id),
+        lambda: _publication_status(publication_id),
+        trace_headers,
+    ):
+        await _publish_publication_job(_ctx, publication_id)
+
+
+async def _publish_publication_job(_ctx, publication_id: int) -> None:
     with next(get_session()) as session:
         repository = PublicationRepository(session)
         publication = repository.get(publication_id)

@@ -1,0 +1,114 @@
+groups:
+  - name: authograph-slo
+    rules:
+      - alert: AuthoGraphApiHighLatency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(authograph_http_request_duration_seconds_bucket{route!="<unmatched>"}[5m])) by (le)
+          ) > 0.3
+        for: 10m
+        labels:
+          severity: warning
+          slo: api-p95
+        annotations:
+          summary: "AuthoGraph API p95 is above 300 ms"
+          description: "API p95 has exceeded the 300 ms SLO for 10 minutes."
+
+      - alert: AuthoGraphGenerationSuccessLow
+        expr: |
+          (
+            sum(rate(authograph_jobs_total{kind="generation",status="succeeded"}[30m]))
+            /
+            clamp_min(sum(rate(authograph_jobs_total{kind="generation"}[30m])), 0.001)
+          ) < 0.97
+        for: 15m
+        labels:
+          severity: critical
+          slo: generation-success
+        annotations:
+          summary: "Generation success is below 97%"
+          description: "The 30-minute generation success ratio is below the SLO."
+
+      - alert: AuthoGraphQueueBacklog
+        expr: authograph_queue_depth > 50 or authograph_queue_oldest_age_seconds > 300
+        for: 5m
+        labels:
+          severity: critical
+          slo: queue-age
+        annotations:
+          summary: "Job queue backlog or oldest job age is high"
+          description: "Queue depth is above 50 or the oldest job is older than 5 minutes."
+
+      - alert: AuthoGraphProviderRateLimitSpike
+        expr: |
+          sum(rate(authograph_llm_errors_total{error_kind="429"}[5m]))
+          /
+          clamp_min(sum(rate(authograph_llm_requests_total[5m])), 0.001)
+          > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          slo: provider-errors
+        annotations:
+          summary: "LLM 429 rate is above 5%"
+          description: "Provider rate limits are elevated; jobs may start retrying."
+
+      - alert: AuthoGraphPaymentMismatch
+        expr: authograph_payment_mismatches_current > 0
+        for: 1m
+        labels:
+          severity: critical
+          slo: payment-integrity
+        annotations:
+          summary: "Credit/payment reconciliation found a mismatch"
+          description: "Run the payment-mismatch runbook before accepting more payments."
+
+      - alert: AuthoGraphStorageErrors
+        expr: increase(authograph_storage_errors_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          slo: storage-availability
+        annotations:
+          summary: "Object storage errors detected"
+          description: "Writes or reads are failing; check storage capacity, credentials, and lifecycle rules."
+
+      - alert: AuthoGraphPublishFailureRate
+        expr: |
+          (
+            sum(rate(authograph_publications_total{status="published"}[30m]))
+            /
+            clamp_min(sum(rate(authograph_publications_total[30m])), 0.001)
+          ) < 0.98
+        for: 15m
+        labels:
+          severity: warning
+          slo: publish-success
+        annotations:
+          summary: "Publishing success is below 98%"
+          description: "Check provider status, tokens, and the publishing-failure runbook."
+
+      - alert: AuthoGraphStreamFailures
+        expr: |
+          sum(rate(authograph_sse_streams_total{event="failed"}[10m]))
+          /
+          clamp_min(sum(rate(authograph_sse_streams_total{event="started"}[10m])), 0.001)
+          > 0.001
+        for: 10m
+        labels:
+          severity: warning
+          slo: stream-availability
+        annotations:
+          summary: "SSE stream failures exceed 0.1%"
+          description: "Check API/worker health and the event bus."
+
+      - alert: AuthoGraphCostSpike
+        expr: sum(rate(authograph_usage_cost_usd_total[1h])) > 5
+        for: 30m
+        labels:
+          severity: warning
+          slo: cost
+        annotations:
+          summary: "Provider cost is above $5/hour"
+          description: "Review model routing, image budget, and the job cost dashboard."

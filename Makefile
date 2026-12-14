@@ -1,5 +1,7 @@
 .PHONY: install install-dev lint format typecheck test test-unit test-integration \
-	run-api run-worker migrate seed baseline reconcile health audit
+	test-security test-chaos run-api run-worker migrate seed baseline reconcile \
+	health audit sast secrets alerts-test load-seed load-smoke dr-postgres dr-object parity \
+	observability-up observability-down terraform-validate
 
 install:
 	python -m pip install -r requirements.txt
@@ -18,7 +20,7 @@ format:
 	ruff format app tests scripts
 
 typecheck:
-	mypy app/settings.py app/middleware.py app/health.py
+	mypy app/settings.py app/middleware.py app/health.py app/services/logging_service.py app/observability
 
 test:
 	pytest
@@ -29,11 +31,17 @@ test-unit:
 test-integration:
 	pytest tests/integration
 
+test-security:
+	pytest tests/security
+
+test-chaos:
+	pytest tests/chaos
+
 run-api:
 	python -m uvicorn app.api:app --reload --port 8000
 
 run-worker:
-	@echo "The durable worker arrives in Week 6. The API still uses the in-process path for now."
+	arq workers.generation_worker.WorkerSettings
 
 migrate:
 	alembic upgrade head
@@ -64,3 +72,41 @@ health:
 
 audit:
 	pip-audit -r requirements.txt
+
+sast:
+	bandit -q -c pyproject.toml -r app workers scripts
+
+secrets:
+	gitleaks dir . --config .gitleaks.toml --no-banner
+
+alerts-test:
+	promtool test rules infra/prometheus/tests.yml
+
+dr-object:
+	python scripts/dr/object_storage_restore_drill.py --bucket "$(BUCKET)" \
+		--endpoint-url "$(ENDPOINT)" --region "$(REGION)"
+
+load-seed:
+	python scripts/load/seed_load_users.py --users "$(USERS)" --credits "$(CREDITS)"
+
+load-smoke:
+	LOAD_HOST="$(HOST)" locust -f scripts/load/locustfile.py HealthUser \
+		--headless -u $(USERS) -r 10 -t 30s --only-summary
+
+dr-postgres:
+	scripts/dr/postgres_restore_drill.sh
+
+parity:
+	python scripts/check_parity.py \
+		--left-env "$(LEFT_ENV)" --right-env "$(RIGHT_ENV)" \
+		--left-url "$(LEFT_URL)" --right-url "$(RIGHT_URL)"
+
+observability-up:
+	docker compose -f infra/docker-compose.observability.yml up -d
+
+observability-down:
+	docker compose -f infra/docker-compose.observability.yml down
+
+terraform-validate:
+	terraform -chdir=infra/terraform init -backend=false
+	terraform -chdir=infra/terraform validate

@@ -53,7 +53,7 @@ def _merge_legacy_credentials(session, keeper_id: int, duplicate_id: int) -> Non
             continue
         bind.execute(
             text(
-                f'UPDATE "user" SET {column} = COALESCE('
+                f'UPDATE "user" SET {column} = COALESCE('  # nosec B608
                 f'{column}, (SELECT {column} FROM "user" WHERE id = :duplicate)) '
                 "WHERE id = :keeper"
             ),
@@ -83,7 +83,10 @@ def _move_owned_rows(
     if table not in inspect(bind).get_table_names():
         return
     bind.execute(
-        text(f'UPDATE "{table}" SET user_id = :keeper WHERE user_id = :duplicate'),
+        text(  # nosec B608 - table names come from a fixed allowlist
+            f'UPDATE "{table}" SET user_id = :keeper '  # nosec B608
+            "WHERE user_id = :duplicate"
+        ),
         {"keeper": keeper_id, "duplicate": duplicate_id},
     )
 

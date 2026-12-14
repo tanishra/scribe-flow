@@ -7,6 +7,7 @@ from datetime import timedelta
 
 from app.container import get_container
 from app.database import get_session
+from app.observability.metrics import record_payment_mismatches
 from app.ports.queue import QueueUnavailable
 from app.repositories.blogs import BlogRepository
 from app.repositories.otp import OtpRepository
@@ -126,6 +127,7 @@ async def audit_assets_job(_ctx) -> int:
 async def reconcile_credits_job(_ctx) -> int:
     """Daily credit/payment reconciliation with an audit alert on mismatch."""
     mismatches = await asyncio.to_thread(_run_credit_reconciliation)
+    record_payment_mismatches(len(mismatches))
     if mismatches:
         logger.error("Credit reconciliation found %s mismatch(es).", len(mismatches))
         with next(get_session()) as session:
