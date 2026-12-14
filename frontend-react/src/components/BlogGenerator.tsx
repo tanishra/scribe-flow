@@ -107,20 +107,29 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
 
   const { user, refreshUser } = useAuth();
   const apiUrl = getApiUrl();
-  const eventSourceRef = useRef<EventSource | null>(null);
+  const streamAbortRef = useRef<AbortController | null>(null);
+  const lastEventIdRef = useRef(0);
 
   // Scroll to bottom of thoughts
   useEffect(() => {
     thoughtsEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [thoughts]);
 
-  // Initial load or resume
+  // Initial load or resume from the event log.
   useEffect(() => {
     if (initialJobId) {
       setJobId(initialJobId);
-      pollStatus(initialJobId);
+      setStatus(null);
+      setThoughts([]);
+      setStreamingContent("");
+      lastEventIdRef.current = 0;
+      startEventStream(initialJobId);
     }
   }, [initialJobId]);
+
+  useEffect(() => {
+    return () => streamAbortRef.current?.abort();
+  }, []);
 
   useEffect(() => {
     if (activeTab === "linkedin" && !linkedinTeaser && jobId) {
@@ -132,9 +141,7 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
     if (!jobId) return;
     try {
         await axios.post(`${apiUrl}/api/v1/cancel/${jobId}`);
-        if (eventSourceRef.current) {
-            eventSourceRef.current.close();
-        }
+        streamAbortRef.current?.abort();
         reset();
         refreshUser();
         showPublishMessage('success', "Generation cancelled and credit refunded.");
@@ -163,9 +170,10 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
       );
       const newJobId = res.data.job_id;
       setJobId(newJobId);
+      lastEventIdRef.current = 0;
       refreshUser();
 
-      // Start Streaming with the short-lived stream token.
+      // Start the cursor-based event stream from the beginning.
       startEventStream(newJobId, res.data.stream_token);
       
     } catch (err: any) {
@@ -175,127 +183,180 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
     }
   };
 
-    const startEventStream = (id: string, streamToken?: string) => {
-    const streamUrl = streamToken
-        ? `${apiUrl}/api/v1/stream/${id}?token=${encodeURIComponent(streamToken)}`
-        : `${apiUrl}/api/v1/stream/${id}`;
-    const eventSource = new EventSource(streamUrl);
-    eventSourceRef.current = eventSource;
-    
-    // Set initial status to processing so UI shows
-    setStatus({ job_id: id, status: "processing" });
+  const pushThought = (message: string) => {
+    if (message) {
+      setThoughts(prev => [...prev, message]);
+    }
+  };
 
-    // Polling Fallback Timer: If no events received for 8 seconds, start manual polling
-    let fallbackTriggered = false;
-    const fallbackTimer = setTimeout(() => {
-        if (thoughts.length === 0 && !fallbackTriggered) {
-            console.warn("Stream stuck or wrong worker hit. Falling back to polling...");
-            fallbackTriggered = true;
-            pollStatus(id);
+  const parseSseChunk = (chunk: string) => {
+    let event = "message";
+    let data = "";
+    let id = "";
+    for (const line of chunk.split(/\r?\n/)) {
+      if (!line || line.startsWith(":")) continue;
+      const separator = line.indexOf(":");
+      const field = separator >= 0 ? line.slice(0, separator) : line;
+      let value = separator >= 0 ? line.slice(separator + 1) : "";
+      if (value.startsWith(" ")) value = value.slice(1);
+      if (field === "event") event = value;
+      else if (field === "data") data += (data ? "\n" : "") + value;
+      else if (field === "id") id = value;
+    }
+    let parsed: any = {};
+    try {
+      parsed = data ? JSON.parse(data) : {};
+    } catch {
+      parsed = { message: data };
+    }
+    return { event, data: parsed, id };
+  };
+
+  const applyJobEvent = (id: string, eventType: string, data: any): boolean => {
+    switch (eventType) {
+      case "job_started":
+      case "stage_started":
+        pushThought(String(data?.message || ""));
+        return false;
+      case "thought":
+        pushThought(typeof data === "string" ? data : String(data?.message || ""));
+        return false;
+      case "plan_created":
+        if (data?.plan) {
+          setStatus(prev => prev ? ({
+            ...prev,
+            plan: data.plan,
+            blog_title: data.plan.blog_title,
+            tone: data.plan.tone,
+          }) : { job_id: id, status: "processing", plan: data.plan });
         }
-    }, 8000);
-
-    eventSource.addEventListener("thought", (event) => {
-        clearTimeout(fallbackTimer);
-        try {
-            const data = JSON.parse(event.data);
-            setThoughts(prev => [...prev, data]);
-        } catch (e) {}
-    });
-
-    eventSource.addEventListener("ping", () => {
-        clearTimeout(fallbackTimer);
-    });
-
-    eventSource.addEventListener("error", (event) => {
-        console.error("SSE Stream Error:", event);
-        clearTimeout(fallbackTimer);
-        if (!fallbackTriggered) {
-            fallbackTriggered = true;
-            pollStatus(id);
+        return false;
+      case "evidence_found":
+        setStatus(prev => prev ? ({ ...prev, evidence: data?.evidence || [] }) : prev);
+        return false;
+      case "section_completed":
+        pushThought(String(data?.message || "Section completed."));
+        return false;
+      case "image_planned":
+        if (Array.isArray(data?.images)) {
+          setStatus(prev => prev ? ({
+            ...prev,
+            images: data.images.map((spec: any) => `/api/v1/assets/${id}/${spec.filename}`),
+          }) : prev);
         }
-    });
-
-    eventSource.addEventListener("plan", (event) => {
-        clearTimeout(fallbackTimer);
-        try {
-            const data = JSON.parse(event.data);
-            setStatus(prev => prev ? ({ ...prev, plan: data, blog_title: data.blog_title, tone: data.tone }) : null);
-        } catch (e) {}
-    });
-
-    eventSource.addEventListener("evidence", (event) => {
-        try {
-            const data = JSON.parse(event.data);
-            setStatus(prev => prev ? ({ ...prev, evidence: data }) : null);
-        } catch (e) {}
-    });
-
-    eventSource.addEventListener("image_specs", (event) => {
-        try {
-            const data = JSON.parse(event.data);
-            setStatus(prev => prev ? ({ 
-                ...prev, 
-                images: data.map((s: any) => `/api/v1/assets/${id}/${s.filename}`)
-            }) : null);
-        } catch (e) {}
-    });
-
-    eventSource.addEventListener("seo", (event) => {
-        try {
-            const data = JSON.parse(event.data);
-            setStatus(prev => prev ? ({ 
-                ...prev, 
-                meta_description: data.meta_description,
-                keywords: data.keywords 
-            }) : null);
-        } catch (e) {}
-    });
-
-    eventSource.addEventListener("content", (event) => {
-        try {
-            const data = JSON.parse(event.data);
-            setStreamingContent(data);
-            setContent(data); // Sync editor
-        } catch (e) {}
-    });
-
-    eventSource.addEventListener("complete", (event) => {
-        try {
-            const data = JSON.parse(event.data);
-            // Construct final status object
-            const finalStatus: JobStatus = {
-                job_id: id,
-                status: "completed",
-                blog_title: data.plan?.blog_title,
-                download_url: `/api/v1/blogs/${id}/content`,
-                images: data.image_specs?.map((s: any) => `/api/v1/assets/${id}/${s.filename}`) || [],
-                plan: data.plan,
-                evidence: data.evidence,
-                meta_description: data.seo?.meta_description,
-                keywords: data.seo?.keywords,
-                tone: data.plan?.tone // Capture tone from plan
-            };
-            setStatus(finalStatus);
-            if (data.final) {
-                setStreamingContent(data.final);
-                setContent(data.final);
-            }
-            eventSource.close();
-        } catch (e) {}
-    });
-
-    eventSource.addEventListener("end", () => {
-        eventSource.close();
-        // Fallback: poll once to ensure consistent state
-        pollStatus(id); 
-    });
-
-    eventSource.onerror = () => {
-        eventSource.close();
-        // Fallback to polling if stream fails
+        return false;
+      case "content_updated":
+        if (typeof data?.content === "string") {
+          setStreamingContent(data.content);
+          setContent(data.content);
+        }
+        return false;
+      case "seo_ready":
+        setStatus(prev => prev ? ({
+          ...prev,
+          meta_description: data?.meta_description,
+          keywords: data?.keywords,
+        }) : prev);
+        return false;
+      case "job_completed":
+        setStatus(prev => prev ? ({ ...prev, status: "completed" }) : { job_id: id, status: "completed" });
+        fetchMarkdownContent(`/api/v1/blogs/${id}/content`);
+        return true;
+      case "job_failed":
+        setError(String(data?.error || "Generation failed."));
+        setStatus(prev => prev ? ({ ...prev, status: "failed", error: data?.error }) : { job_id: id, status: "failed", error: data?.error });
+        return true;
+      case "job_cancelled":
+        setStatus(prev => prev ? ({ ...prev, status: "failed" }) : { job_id: id, status: "failed" });
+        return true;
+      case "end":
         pollStatus(id);
-    };
+        return true;
+      case "error":
+        pollStatus(id);
+        return false;
+      case "ping":
+      default:
+        return false;
+    }
+  };
+
+  const startEventStream = async (id: string, streamToken?: string, after = 0) => {
+    streamAbortRef.current?.abort();
+    const controller = new AbortController();
+    streamAbortRef.current = controller;
+    let cursor = after;
+    let retryDelay = 1000;
+
+    setStatus(prev => prev ? prev : { job_id: id, status: "processing" });
+
+    while (!controller.signal.aborted) {
+      try {
+        const params = new URLSearchParams({ after: String(cursor) });
+        if (streamToken) params.set("token", streamToken);
+        const response = await fetch(`${apiUrl}/api/v1/jobs/${id}/stream?${params.toString()}`, {
+          method: "GET",
+          headers: {
+            Accept: "text/event-stream",
+            ...(cursor ? { "Last-Event-ID": String(cursor) } : {}),
+          },
+          credentials: "include",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+
+        if (response.status === 401) {
+          await axios.post(`${apiUrl}/api/v1/auth/refresh`).catch(() => {});
+          throw new Error("stream-auth");
+        }
+        if (!response.ok || !response.body) {
+          throw new Error(`stream-${response.status}`);
+        }
+
+        retryDelay = 1000;
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (!controller.signal.aborted) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          let boundary = buffer.indexOf("\n\n");
+          while (boundary >= 0) {
+            const chunk = buffer.slice(0, boundary);
+            buffer = buffer.slice(boundary + 2);
+            const parsed = parseSseChunk(chunk);
+            if (parsed.id) {
+              const seq = Number(parsed.id);
+              if (Number.isFinite(seq)) {
+                cursor = seq;
+                lastEventIdRef.current = seq;
+              }
+            }
+            if (parsed.event && parsed.event !== "message") {
+              if (applyJobEvent(id, parsed.event, parsed.data)) {
+                controller.abort();
+                return;
+              }
+            }
+            boundary = buffer.indexOf("\n\n");
+          }
+        }
+
+        if (controller.signal.aborted) return;
+        // A connection that ends without a terminal event is retried from the
+        // last event id; polling covers the gap.
+        pollStatus(id);
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        pollStatus(id);
+      }
+
+      await new Promise(resolve => setTimeout(resolve, retryDelay));
+      retryDelay = Math.min(retryDelay * 2, 8000);
+    }
   };
 
   const pollStatus = async (id: string) => {
@@ -317,11 +378,15 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
         setStatus(currentStatus);
         
         if (currentStatus.status === "completed") {
+            streamAbortRef.current?.abort();
             fetchMarkdownContent(currentStatus.download_url);
             return;
         }
 
-        if (currentStatus.status === "failed") return;
+        if (currentStatus.status === "failed") {
+            streamAbortRef.current?.abort();
+            return;
+        }
 
         // If still processing and we are in polling mode, check again in 3s
         if (currentStatus.status === "processing" || currentStatus.status === "queued") {
@@ -465,6 +530,8 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
   };
 
   const reset = () => {
+    streamAbortRef.current?.abort();
+    lastEventIdRef.current = 0;
     setTopic(""); setJobId(null); setStatus(null); setError(null); setIsEditing(false); setPublishUrl(null); setPublishUrlHN(null);
     setLinkedinTeaser(""); setLinkedinUrl(null); setIsEditingTeaser(false); setThoughts([]); setStreamingContent("");
     if (onReset) onReset();

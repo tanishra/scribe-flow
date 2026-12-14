@@ -36,6 +36,8 @@ class ReapAction:
     attempts: int
     delay_seconds: float
     reason: str
+    terminal_event_type: Optional[str] = None
+    terminal_payload: Optional[dict] = None
 
 
 def retry_delay_seconds(attempts: int) -> float:
@@ -142,7 +144,12 @@ def mark_running(
 ) -> Job | None:
     """Claim a queued job for this worker and extend its timeout."""
     job = get_job(session, job_id, for_update=True)
-    if not job or is_terminal(job.status) or job.status != JobStatus.QUEUED.value:
+    if (
+        not job
+        or is_terminal(job.status)
+        or job.status != JobStatus.QUEUED.value
+        or job.cancel_requested_at is not None
+    ):
         return None
 
     now = datetime.utcnow()
@@ -194,7 +201,10 @@ def heartbeat(session: Session, job_id: str, worker_id: str) -> str | None:
 
 def is_cancelled(session: Session, job_id: str) -> bool:
     job = get_job(session, job_id)
-    if job and job.status == JobStatus.CANCELLED.value:
+    if job and (
+        job.status == JobStatus.CANCELLED.value
+        or job.cancel_requested_at is not None
+    ):
         return True
     blog = _get_blog(session, job_id)
     return bool(blog and blog.status == "abandoned")
@@ -350,6 +360,7 @@ def cancel_job(session: Session, job_id: str, reason: str = "Cancelled by user."
     now = datetime.utcnow()
     job.status = JobStatus.CANCELLED.value
     job.error = reason
+    job.cancel_requested_at = now
     job.locked_by = None
     job.locked_at = None
     job.heartbeat_at = now
@@ -391,8 +402,34 @@ def reap_stale(
         select(Job).where(Job.status == JobStatus.RUNNING.value)
     ).all()
     for job in running:
+        if job.cancel_requested_at is not None:
+            cancel_job(session, job.job_id, "Cancellation was requested.")
+            actions.append(
+                ReapAction(
+                    job_id=job.job_id,
+                    attempts=job.attempts,
+                    delay_seconds=0.0,
+                    reason="cancel_requested",
+                    terminal_event_type="job_cancelled",
+                    terminal_payload={"status": "cancelled"},
+                )
+            )
+            continue
         if job.timeout_at and job.timeout_at <= now:
             mark_timed_out(session, job.job_id, commit=False)
+            actions.append(
+                ReapAction(
+                    job_id=job.job_id,
+                    attempts=job.attempts,
+                    delay_seconds=0.0,
+                    reason="timeout",
+                    terminal_event_type="job_failed",
+                    terminal_payload={
+                        "status": "timed_out",
+                        "error": job.error,
+                    },
+                )
+            )
             continue
 
         heartbeat_at = job.heartbeat_at or job.locked_at
@@ -400,11 +437,17 @@ def reap_stale(
             continue
 
         if job.attempts >= job.max_attempts:
-            mark_failed(
-                session,
-                job.job_id,
-                "Worker heartbeat was lost after the maximum number of attempts.",
-                commit=False,
+            error = "Worker heartbeat was lost after the maximum number of attempts."
+            mark_failed(session, job.job_id, error, commit=False)
+            actions.append(
+                ReapAction(
+                    job_id=job.job_id,
+                    attempts=job.attempts,
+                    delay_seconds=0.0,
+                    reason="stale_max_attempts",
+                    terminal_event_type="job_failed",
+                    terminal_payload={"status": "failed", "error": error},
+                )
             )
             continue
 

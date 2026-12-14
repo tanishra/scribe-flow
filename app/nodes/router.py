@@ -1,5 +1,6 @@
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from ..ports.events import emit_event
 from ..prompts.templates import ROUTER_SYSTEM
 from ..schemas.models import RouterDecision, State
 from ..services.llm_service import get_llm
@@ -14,6 +15,10 @@ class RouterNode:
         topic = state["topic"]
         logger.info("--- ROUTER NODE START ---")
         logger.info(f"Processing topic: {topic}")
+        await emit_event(
+            "stage_started",
+            {"stage": "routing", "message": "Router is choosing the research mode..."},
+        )
         
         decider = self.llm.with_structured_output(RouterDecision)
         decision = await decider.ainvoke(
@@ -26,6 +31,7 @@ class RouterNode:
         logger.info(f"Router Decision: Mode={decision.mode}, Needs Research={decision.needs_research}")
         if decision.queries:
             logger.debug(f"Generated queries: {decision.queries}")
+        await emit_event("thought", {"message": decision.reasoning})
 
         return {
             "needs_research": decision.needs_research,

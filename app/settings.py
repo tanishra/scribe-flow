@@ -96,6 +96,7 @@ class Settings(BaseSettings):
     job_retry_max_seconds: int = 5 * 60
     job_shutdown_grace_seconds: int = 60
     job_recovery_seconds: int = 30
+    job_event_retention_days: int = 14
     worker_max_jobs: int = 2
 
     # Payments
@@ -172,6 +173,7 @@ class Settings(BaseSettings):
             "job_retry_max_seconds",
             "job_shutdown_grace_seconds",
             "job_recovery_seconds",
+            "job_event_retention_days",
             "worker_max_jobs",
         )
         for name in positive_job_settings:

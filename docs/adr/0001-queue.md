@@ -1,6 +1,6 @@
 # ADR 0001 — Use Redis + Arq for durable jobs
 
-- **Status:** Implemented (Week 6); event table follows in Week 7
+- **Status:** Implemented (Weeks 6–7)
 - **Date:** 2026-12-13
 - **Week:** 0 (decision), Week 6 (implementation)
 

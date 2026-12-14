@@ -1,6 +1,7 @@
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.types import Send
 
+from ..ports.events import emit_event
 from ..prompts.templates import ORCHESTRATION_PROMPT
 from ..schemas.models import Plan, State
 from ..services.llm_service import get_llm
@@ -19,6 +20,13 @@ class OrchestratorNode:
         requested_tone = state.get("user_tone", "Professional")
 
         logger.info(f"Planning blog for topic with {len(evidence)} evidence items in {mode} mode. Tone: {requested_tone}")
+        await emit_event(
+            "stage_started",
+            {
+                "stage": "planning",
+                "message": "Orchestrator is architecting the blog structure...",
+            },
+        )
 
         plan = await planner.ainvoke(
             [
@@ -37,6 +45,8 @@ class OrchestratorNode:
         # Ensure the plan object carries the requested tone forward
         plan.tone = requested_tone
         logger.info(f"Plan generated: '{plan.blog_title}' with {len(plan.tasks)} tasks.")
+        await emit_event("plan_created", {"plan": plan.model_dump()})
+        await emit_event("thought", {"message": plan.reasoning})
         return {
             "plan": plan,
             "thought": plan.reasoning
