@@ -2,13 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { CheckCircle, FileText, Loader2, Search, XCircle } from 'lucide-react';
 import { getApiUrl } from '../contexts/AuthContext';
-
-const parseApiDate = (value?: string) => {
-  if (!value) return null;
-  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/.test(value);
-  const parsed = new Date(hasZone ? value : `${value}Z`);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-};
+import { parseApiDate } from '../lib/date';
 
 interface BlogHistoryItem {
   job_id: string;

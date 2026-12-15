@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { getApiUrl } from '../contexts/AuthContext';
 import { PlatformLogo } from './ui/PlatformLogo';
+import { parseApiDate } from '../lib/date';
 import { MarkdownRenderer } from './MarkdownRenderer';
 
 // Custom Brand Icons
@@ -76,18 +77,12 @@ interface TransactionData {
 }
 
 
-const parseApiDate = (value: string): Date => {
-  if (!value) return new Date(NaN);
-  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/.test(value);
-  return new Date(hasZone ? value : `${value}Z`);
-};
-
-const formatDate = (value: string) => parseApiDate(value).toLocaleDateString('en-IN');
-const formatDateTime = (value: string) => parseApiDate(value).toLocaleString('en-IN', {
+const formatDate = (value: string) => parseApiDate(value)?.toLocaleDateString('en-IN') ?? '—';
+const formatDateTime = (value: string) => parseApiDate(value)?.toLocaleString('en-IN', {
   timeZone: 'Asia/Kolkata',
   dateStyle: 'medium',
   timeStyle: 'short',
-});
+}) ?? '—';
 
 interface Stats {
   total_users: number;

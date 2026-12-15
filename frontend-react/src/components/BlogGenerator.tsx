@@ -9,6 +9,7 @@ import {
 import { MarkdownRenderer } from "./MarkdownRenderer";
 import { PlatformLogo } from "./ui/PlatformLogo";
 import { useAuth, getApiUrl } from "../contexts/AuthContext";
+import { formatDate } from "../lib/date";
 import { useNavigate } from "react-router-dom";
 
 interface JobStatus {
@@ -643,7 +644,7 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
               {recentJobs.length > 0 ? recentJobs.map((story, index) => (
                 <button type="button" className="story-row" key={story.job_id} onClick={() => navigate(`/studio/jobs/${story.job_id}`)} style={{ width: '100%', textAlign: 'left' }}>
                   <span className="story-num">{String(index + 1).padStart(2, '0')}</span>
-                  <div><h3>{story.blog_title}</h3><p>Completed · {story.created_at ? new Date(story.created_at + 'Z').toLocaleDateString('en-IN', { dateStyle: 'medium' }) : `ID ${story.job_id.slice(0, 8)}`}</p></div>
+                  <div><h3>{story.blog_title}</h3><p>Completed · {formatDate(story.created_at) || `ID ${story.job_id.slice(0, 8)}`}</p></div>
                   <span className="story-score">↗</span>
                 </button>
               )) : <div className="empty-state" style={{ padding: '36px 20px' }}><FileText size={22} /><p>Your completed issues will appear here.</p></div>}
