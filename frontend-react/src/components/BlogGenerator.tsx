@@ -1,17 +1,15 @@
 import { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import JSZip from "jszip";
-import { motion, AnimatePresence } from "framer-motion";
-import { 
-    Send, Download, CheckCircle, AlertCircle, 
-    RefreshCw, Archive, Edit3, Save, Share2, 
-    ChevronDown, Sparkles, Search as SearchIcon, Globe, X, Loader2, Rocket, ExternalLink,
-    Copy, Check, Linkedin, Type, Terminal, BrainCircuit
+import {
+    CheckCircle, AlertCircle, RefreshCw, Archive, Edit3, Save, Share2,
+    Sparkles, Search as SearchIcon, Globe, X, Loader2, Rocket, ExternalLink,
+    Copy, Check, FileText, Image as ImageIcon,
 } from "lucide-react";
-import { GlassCard } from "./GlassCard";
-import { LoadingScreen } from "./LoadingScreen";
 import { MarkdownRenderer } from "./MarkdownRenderer";
+import { PlatformLogo } from "./ui/PlatformLogo";
 import { useAuth, getApiUrl } from "../contexts/AuthContext";
+import { useNavigate } from "react-router-dom";
 
 interface JobStatus {
   job_id: string;
@@ -33,33 +31,6 @@ interface JobStatus {
 
 const TONES = [
     "Professional", "Conversational", "Witty", "Technical", "Storytelling", "Academic"
-];
-
-// Custom Brand Icons
-const HashnodeIcon = ({ className = "w-6 h-6" }) => (
-  <svg viewBox="0 0 24 24" className={`${className} fill-current`} xmlns="http://www.w3.org/2000/svg">
-    <path d="M22.351 8.019l-6.37-6.37a5.63 5.63 0 00-7.962 0l-6.37 6.37a5.63 5.63 0 000 7.962l6.37 6.37a5.63 5.63 0 007.962 0l6.37-6.37a5.63 5.63 0 000-7.962zM12 15.953a3.953 3.953 0 110-7.906 3.953 3.953 0 010 7.906z" />
-  </svg>
-);
-
-const MediumIcon = ({ className = "w-6 h-6" }) => (
-  <svg viewBox="0 0 24 24" className={`${className} fill-current`} xmlns="http://www.w3.org/2000/svg">
-    <path d="M13.54 12a6.8 6.8 0 01-6.77 6.82A6.8 6.8 0 010 12a6.8 6.8 0 016.77-6.82A6.8 6.8 0 0113.54 12zM20.96 12c0 3.54-1.51 6.41-3.38 6.41s-3.38-2.87-3.38-6.41 1.51-6.41 3.38-6.41 3.38 2.87 3.38 6.41zM24 12c0 3.17-.53 5.75-1.19 5.75s-1.19-2.58-1.19-5.75.53-5.75 1.19-5.75S24 8.83 24 12z" />
-  </svg>
-);
-
-const DevToIcon = ({ className = "w-6 h-6" }) => (
-    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" xmlns="http://www.w3.org/2000/svg">
-        <path d="M10 15h2a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2h-2v6zM10 9v6M16 15h3M16 12h2M16 9h3M5 9v6h3M5 12h2" />
-        <rect x="2" y="3" width="20" height="18" rx="2" />
-    </svg>
-);
-
-const PLATFORMS = [
-    { name: "LinkedIn", color: "text-[#0077B5]", icon: <Linkedin className="w-5 h-5" />, desc: "Viral Teasers" },
-    { name: "Medium", color: "text-white", icon: <MediumIcon className="w-5 h-5" />, desc: "Instant Import" },
-    { name: "Dev.to", color: "text-white", icon: <DevToIcon className="w-5 h-5" />, desc: "Dev Reach" },
-    { name: "Hashnode", color: "text-[#2942FF]", icon: <HashnodeIcon className="w-5 h-5" />, desc: "Custom Blogs" }
 ];
 
 function safe_slug(title: string): string {
@@ -117,6 +88,8 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
   const [isEditingTeaser, setIsEditingTeaser] = useState(false);
 
   const { user, refreshUser } = useAuth();
+  const navigate = useNavigate();
+  const [recentJobs, setRecentJobs] = useState<any[]>([]);
   const apiUrl = getApiUrl();
   const streamAbortRef = useRef<AbortController | null>(null);
   const lastEventIdRef = useRef(0);
@@ -137,6 +110,16 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
       startEventStream(initialJobId);
     }
   }, [initialJobId]);
+
+  useEffect(() => {
+    let active = true;
+    axios.get(`${apiUrl}/api/v1/history`)
+      .then((res) => {
+        if (active) setRecentJobs((res.data || []).filter((item: any) => item.status === 'completed').slice(0, 3));
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [apiUrl, jobId]);
 
   useEffect(() => {
     return () => streamAbortRef.current?.abort();
@@ -274,7 +257,9 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
         return false;
       case "job_completed":
         setStatus(prev => prev ? ({ ...prev, status: "completed" }) : { job_id: id, status: "completed" });
-        fetchMarkdownContent(`/api/v1/blogs/${id}/content`);
+        // The terminal event only carries the status. Pull the full record once
+        // so sharing, visibility, quality and publication state stay in sync.
+        pollStatus(id);
         return true;
       case "job_failed":
         setError(String(data?.error || "Generation failed."));
@@ -591,456 +576,259 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
   };
 
   // --- RENDER LOGIC ---
+  const firstName = user?.full_name?.split(' ')[0] || 'Creator';
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const today = new Intl.DateTimeFormat('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date()).toUpperCase();
+  const tabLabels: Record<string, string> = { preview: 'Preview', plan: 'Plan', evidence: 'Evidence', images: 'Images', seo: 'SEO', publish: 'Publish', linkedin: 'LinkedIn' };
+  const tabs = ['preview', 'plan', 'evidence', 'images', 'seo', 'publish', 'linkedin'] as const;
 
   if (!jobId) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[80vh] px-4 space-y-12 py-12">
-        <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="w-full max-w-2xl"
-        >
-            <GlassCard className="p-8 text-center relative overflow-hidden group">
-              <div className="absolute -top-24 -right-24 w-48 h-48 bg-blue-500/10 rounded-full blur-3xl group-hover:bg-blue-500/20 transition-colors duration-700" />
-              <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-purple-500/10 rounded-full blur-3xl group-hover:bg-purple-500/20 transition-colors duration-700" />
-              
-              <h1 className="text-5xl font-black text-white mb-2 tracking-tighter">AuthoGraph <span className="text-blue-500">AI</span></h1>
-              <p className="text-slate-400 mb-8 font-medium">High-impact technical writing, architected by multi-agent systems.</p>
-              
-              <div className="space-y-6 relative z-10">
-                <textarea value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="What should the AI write about today?" className="w-full h-32 bg-black/40 border border-white/10 rounded-2xl p-4 text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50 resize-none transition-all placeholder:text-slate-600 font-medium" />
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="relative">
-                        <select value={tone} onChange={(e) => setTone(e.target.value)} className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-white appearance-none focus:outline-none focus:ring-2 focus:ring-blue-500/50 font-bold text-sm">
-                            {TONES.map(t => <option key={t} value={t}>{t}</option>)}
-                        </select>
-                        <ChevronDown className="absolute right-3 top-3.5 w-4 h-4 text-slate-500 pointer-events-none" />
+      <div>
+        <header className="studio-page-head">
+          <div>
+            <div className="mono studio-eyebrow">{today} / Studio overview</div>
+            <h1 className="studio-title">{greeting},<br /><span className="dim">{firstName}.</span></h1>
+          </div>
+          <p><strong>{user?.credits_left ?? 0} credits</strong> available. Start with one idea; the production spine takes care of the rest.</p>
+        </header>
+
+        <div className="studio-grid">
+          <div className="studio-stack">
+            <section className="panel prompt-card">
+              <div className="panel-head"><span className="mono">New article / Draft</span><span className="mono">Credit cost 01</span></div>
+              <div className="panel-body">
+                <h2 className="panel-title">What will you publish today?</h2>
+                <p className="panel-copy">A topic, a tone, and the full editorial pipeline.</p>
+                <div className="prompt-field">
+                  <textarea value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="e.g. Designing an idempotent publishing outbox for multi-platform content…" aria-label="Article topic" />
+                  <div className="prompt-controls">
+                    <div className="prompt-controls-left">
+                      <select className="control-select" value={tone} onChange={(event) => setTone(event.target.value)} aria-label="Writing tone">
+                        {TONES.map((option) => <option key={option} value={option}>{option}</option>)}
+                      </select>
+                      <span className="chip is-active"><Globe size={11} /> Deep research</span>
+                      <span className="chip">SEO on</span>
                     </div>
-                    <div className="flex items-center gap-2 p-3 bg-blue-500/5 border border-blue-500/10 rounded-xl text-blue-400 text-xs font-black uppercase tracking-widest"><Globe className="w-4 h-4" /> Deep Research Active</div>
+                    <button className="btn btn-solid" type="button" onClick={startGeneration} disabled={!topic.trim() || isStarting}>
+                      {isStarting ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {isStarting ? 'Starting…' : 'Generate article'} <span className="orb">↗</span>
+                    </button>
+                  </div>
                 </div>
-                <button onClick={startGeneration} disabled={!topic.trim() || isStarting} className="w-full group relative overflow-hidden rounded-2xl bg-blue-600 p-4 font-black uppercase tracking-widest text-white hover:bg-blue-500 active:scale-[0.98] disabled:opacity-50 transition-all shadow-xl shadow-blue-900/20">
-                    <div className="relative z-10 flex items-center justify-center gap-2">
-                        {isStarting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 group-hover:rotate-12 transition-transform" />}
-                        {isStarting ? 'Starting...' : 'Generate Article'}
-                    </div>
+                <div className="prompt-suggestions">
+                  {['The economics of durable AI workflows', 'How to evaluate a content pipeline', 'Designing calm observability'].map((suggestion) => <button key={suggestion} type="button" onClick={() => setTopic(suggestion)}>{suggestion}</button>)}
+                </div>
+                {error && <div className="auth-error" style={{ marginTop: 14 }}><AlertCircle size={14} style={{ display: 'inline', marginRight: 6 }} />{error}</div>}
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 18, flexWrap: 'wrap' }}>
+                  <span className="mono" style={{ color: 'var(--muted)', marginRight: 3 }}>Destinations</span>
+                  {([['devto', 'Dev.to'], ['hashnode', 'Hashnode'], ['medium', 'Medium'], ['linkedin', 'LinkedIn']] as const).map(([key, name]) => <span className="chip" key={name}><PlatformLogo platform={key} size={11} /> {name}</span>)}
+                </div>
+              </div>
+            </section>
+
+            <section className="panel">
+              <div className="panel-head"><span className="mono">Pipeline / ready</span><span className="mono">Durable jobs</span></div>
+              <div className="pipeline">
+                <div className="pipeline-step is-active"><span className="mono">01 / Ready</span><strong>Plan</strong></div>
+                <div className="pipeline-step"><span className="mono">02 / Queue</span><strong>Research</strong></div>
+                <div className="pipeline-step"><span className="mono">03 / Queue</span><strong>Write</strong></div>
+                <div className="pipeline-step"><span className="mono">04 / Queue</span><strong>Edit</strong></div>
+                <div className="pipeline-step"><span className="mono">05 / Queue</span><strong>Publish</strong></div>
+              </div>
+            </section>
+
+            <section className="panel">
+              <div className="panel-head"><span className="mono">Recent stories</span><span className="mono">Archive / {recentJobs.length.toString().padStart(2, '0')}</span></div>
+              {recentJobs.length > 0 ? recentJobs.map((story, index) => (
+                <button type="button" className="story-row" key={story.job_id} onClick={() => navigate(`/studio/jobs/${story.job_id}`)} style={{ width: '100%', textAlign: 'left' }}>
+                  <span className="story-num">{String(index + 1).padStart(2, '0')}</span>
+                  <div><h3>{story.blog_title}</h3><p>Completed · {story.created_at ? new Date(story.created_at + 'Z').toLocaleDateString('en-IN', { dateStyle: 'medium' }) : `ID ${story.job_id.slice(0, 8)}`}</p></div>
+                  <span className="story-score">↗</span>
                 </button>
-                {error && <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="text-red-400 text-xs bg-red-900/10 p-3 rounded-xl border border-red-900/20 flex items-center gap-2"><AlertCircle className="w-4 h-4" /> {error}</motion.div>}
+              )) : <div className="empty-state" style={{ padding: '36px 20px' }}><FileText size={22} /><p>Your completed issues will appear here.</p></div>}
+            </section>
+          </div>
+
+          <aside className="studio-stack">
+            <section className="panel credit-card">
+              <div className="mono">Ledger balance</div>
+              <div className="credit-number">{user?.credits_left ?? 0}<small>credits available · 1 held for active job</small></div>
+              <div className="credit-rule" />
+              <div className="credit-row"><span>Available</span><span>Server-authoritative</span></div>
+            </section>
+
+            <section className="panel">
+              <div className="panel-head"><span className="mono">Publishing outbox</span><span className="mono">Durable</span></div>
+              <div className="queue-list">
+                <div className="queue-row"><div><strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><PlatformLogo platform="devto" size={12} />Dev.to</strong><span>{user?.integrations?.devto?.connected ? 'Connected' : 'Setup needed'}</span></div><span className="mono">{user?.integrations?.devto?.connected ? 'Direct' : '—'}</span></div>
+                <div className="queue-row"><div><strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><PlatformLogo platform="hashnode" size={12} />Hashnode</strong><span>{user?.integrations?.hashnode?.connected ? 'Connected' : 'Setup needed'}</span></div><span className="mono">{user?.integrations?.hashnode?.connected ? 'Direct' : '—'}</span></div>
+                <div className="queue-row"><div><strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><PlatformLogo platform="medium" size={12} />Medium</strong><span>Official import flow</span></div><span className="mono">Import</span></div>
+                <div className="queue-row"><div><strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><PlatformLogo platform="linkedin" size={12} />LinkedIn</strong><span>{user?.integrations?.linkedin?.connected ? 'Connected' : 'Setup needed'}</span></div><span className="mono">{user?.integrations?.linkedin?.connected ? 'Direct' : '—'}</span></div>
               </div>
-            </GlassCard>
-        </motion.div>
+              <div style={{ padding: '0 18px 16px' }}><button type="button" className="btn btn-sm btn-block" onClick={() => navigate('/studio/publishing')}>Open publishing hub <span className="orb">↗</span></button></div>
+            </section>
 
-        {/* Integrations Section */}
-        <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.4 }}
-            className="w-full max-w-4xl"
-        >
-            <div className="text-center mb-8">
-                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-green-500/5 border border-green-500/20 text-[10px] font-black text-green-500 uppercase tracking-[0.2em] mb-4">
-                    <Rocket className="w-3 h-3" /> Seamless Ecosystem
-                </div>
-                <h2 className="text-2xl font-black text-white tracking-tight">Publish Everywhere Instantly</h2>
-                <p className="text-[10px] font-bold text-slate-500 mt-2 uppercase tracking-widest">
-                    Configure your keys in <button onClick={onNavigateToProfile} className="text-blue-400 hover:underline">Profile</button> to enable.
-                </p>
-            </div>
+            <section className="panel">
+              <div className="panel-head"><span className="mono">System health</span><span className="mono">Ready</span></div>
+              <div className="health-grid">
+                <div className="health-cell"><div className="mono">API</div><strong style={{ fontSize: 16 }}>Ready</strong></div>
+                <div className="health-cell"><div className="mono">Queue</div><strong style={{ fontSize: 16 }}>Durable</strong></div>
+                <div className="health-cell"><div className="mono">Outbox</div><strong style={{ fontSize: 16 }}>Idempotent</strong></div>
+                <div className="health-cell"><div className="mono">Trace</div><strong style={{ fontSize: 16 }}>End-to-end</strong></div>
+              </div>
+            </section>
 
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                {PLATFORMS.map((platform, i) => (
-                    <motion.div
-                        key={platform.name}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.5 + (i * 0.1) }}
-                        whileHover={{ y: -5, scale: 1.02 }}
-                        className="p-6 rounded-3xl bg-white/5 border border-white/5 hover:border-white/10 transition-all group relative overflow-hidden"
-                    >
-                        <div className="absolute -inset-px bg-gradient-to-br from-blue-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-                        <div className={`mb-4 ${platform.color} group-hover:scale-110 transition-transform duration-500`}>
-                            {platform.icon}
-                        </div>
-                        <h3 className="text-sm font-black text-white mb-1 uppercase tracking-tighter">{platform.name}</h3>
-                        <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">{platform.desc}</p>
-                    </motion.div>
-                ))}
-            </div>
-        </motion.div>
-      </div>
-    );
-  }
-
-  // PROCESSING OR QUEUED STATE (With Streaming Thoughts)
-  if (status?.status === "queued" || status?.status === "processing" || (jobId && !status)) {
-    return (
-        <div className="max-w-4xl mx-auto px-4 pb-20 space-y-6">
-            {/* Thinking Accordion */}
-            <div className="bg-black/40 border border-white/10 rounded-2xl overflow-hidden backdrop-blur-md">
-                <div className="flex items-center justify-between bg-white/5 pr-4">
-                    <button 
-                        onClick={() => setIsThinkingOpen(!isThinkingOpen)}
-                        className="flex-1 flex items-center gap-2 p-4 text-sm font-bold text-blue-300 hover:bg-white/5 transition-colors text-left"
-                    >
-                        <BrainCircuit className="w-4 h-4" /> 
-                        Agent Reasoning
-                        {isThinkingOpen ? <ChevronDown className="w-4 h-4 text-slate-400 rotate-180 transition-transform" /> : <ChevronDown className="w-4 h-4 text-slate-400 transition-transform" />}
-                    </button>
-                    <button 
-                        onClick={handleCancel}
-                        className="flex items-center gap-2 px-4 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 text-[10px] font-black uppercase tracking-widest transition-all border border-red-500/20"
-                    >
-                        <X className="w-3 h-3" /> Cancel Generation
-                    </button>
-                </div>
-                <AnimatePresence>
-                    {isThinkingOpen && (
-                        <motion.div 
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: "auto", opacity: 1 }}
-                            exit={{ height: 0, opacity: 0 }}
-                            className="bg-black/60"
-                        >
-                            <div className="p-4 h-[200px] overflow-y-auto font-mono text-xs space-y-2 text-slate-400">
-                                {thoughts.length === 0 && <span className="animate-pulse">Initializing agents...</span>}
-                                {thoughts.map((t, i) => (
-                                    <div key={i} className="flex gap-2">
-                                        <span className="text-blue-500/50">[{i + 1}]</span>
-                                        <span>{t}</span>
-                                    </div>
-                                ))}
-                                <div ref={thoughtsEndRef} />
-                            </div>
-                        </motion.div>
-                    )}
-                </AnimatePresence>
-            </div>
-
-            {/* Live Preview of Content */}
-            <GlassCard className="min-h-[40vh] p-8 relative">
-                <div className="absolute top-4 right-4 flex items-center gap-2 text-xs font-black uppercase tracking-widest text-slate-500 animate-pulse">
-                    <Loader2 className="w-3 h-3 animate-spin" /> Live Stream
-                </div>
-                {streamingContent ? (
-                    <MarkdownRenderer content={streamingContent} />
-                ) : (
-                    <div className="flex flex-col items-center justify-center h-full min-h-[30vh] text-slate-500 space-y-4">
-                        <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
-                        <p className="text-sm font-medium">Researching and drafting content...</p>
-                    </div>
-                )}
-            </GlassCard>
+            <button type="button" className="btn btn-block" onClick={onNavigateToProfile}>Manage integrations <span className="orb">↗</span></button>
+          </aside>
         </div>
-    );
-  }
-
-  // FAILED STATE
-  if (status?.status === "failed") {
-    return (
-      <div className="flex items-center justify-center min-h-[50vh]">
-        <GlassCard className="max-w-md w-full text-center border-red-500/30 p-12">
-          <AlertCircle className="w-16 h-16 text-red-400 mx-auto mb-6" />
-          <h3 className="text-2xl font-black text-white mb-2 uppercase tracking-tighter">Workflow Stalled</h3>
-          <p className="text-red-300/80 mb-8">{status?.error || "The generation failed to complete."}</p>
-          <button onClick={reset} className="bg-white/10 hover:bg-white/20 text-white px-8 py-3 rounded-2xl font-bold transition-all uppercase tracking-widest text-xs">Restart Workflow</button>
-        </GlassCard>
       </div>
     );
   }
 
-  // COMPLETED STATE
+  if (status?.status === 'queued' || status?.status === 'processing' || (jobId && !status)) {
+    return (
+      <div>
+        <header className="studio-page-head">
+          <div><div className="mono studio-eyebrow">Studio / Live pipeline</div><h1 className="studio-title">Writing<br /><span className="dim">in progress.</span></h1></div>
+          <p>{topic || 'Your issue is moving through the pipeline.'} <br /><strong>Cancel is safe</strong> — the credit is refunded.</p>
+        </header>
+        <div className="stream-grid">
+          <section className="thoughts-log">
+            <div className="panel-head"><span className="mono">Agent reasoning</span><button type="button" className="mono" onClick={() => setIsThinkingOpen((open) => !open)}>{isThinkingOpen ? 'Hide' : 'Show'}</button></div>
+            {isThinkingOpen && <div className="thoughts-body">{thoughts.length === 0 ? <span>Initializing agents…</span> : thoughts.map((thought, index) => <div className="thought" key={`${index}-${thought.slice(0, 16)}`}><span>[{String(index + 1).padStart(2, '0')}]</span><p>{thought}</p></div>)}<div ref={thoughtsEndRef} /></div>}
+            <div style={{ padding: 16, borderTop: '1px solid var(--line)' }}><button type="button" className="btn btn-block btn-danger" onClick={handleCancel}><X size={13} /> Cancel generation</button></div>
+          </section>
+          <section className="panel stream-card">
+            <div className="panel-head"><span className="mono">Live draft / {status?.blog_title || 'Streaming'}</span><span className="mono" style={{ color: 'var(--ivory)' }}><span className="status-pill processing"><i />{status?.status || 'processing'}</span></span></div>
+            <div style={{ padding: 24 }}>
+              {streamingContent ? <div className="prose-editorial"><MarkdownRenderer content={streamingContent} /></div> : <div className="empty-state" style={{ minHeight: 320 }}><div className="processing-orbit"><i /></div><p>Researching and drafting content…</p></div>}
+            </div>
+          </section>
+        </div>
+      </div>
+    );
+  }
+
+  if (status?.status === 'failed') {
+    return (
+      <div>
+        <header className="studio-page-head"><div><div className="mono studio-eyebrow">Studio / Interrupted</div><h1 className="studio-title">The workflow<br /><span className="dim">stalled.</span></h1></div><p>The issue did not complete. Your credit has been handled by the backend; you can safely start again.</p></header>
+        <div className="panel" style={{ maxWidth: 680, padding: 34 }}>
+          <div className="processing-orbit" style={{ marginBottom: 22 }}><i /></div>
+          <h2 className="panel-title" style={{ marginTop: 0 }}>Nothing is silently lost.</h2>
+          <p className="panel-copy">{status?.error || error || 'The generation failed to complete. The event log keeps the last durable state.'}</p>
+          <div style={{ display: 'flex', gap: 10, marginTop: 24 }}><button type="button" className="btn btn-solid" onClick={reset}><RefreshCw size={13} /> Start a new issue</button><button type="button" className="btn" onClick={() => navigate('/studio/history')}>Open archive</button></div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="max-w-6xl mx-auto px-4 pb-20 space-y-6">
-      <div className="flex flex-wrap gap-4 items-center justify-between bg-black/20 p-4 rounded-3xl border border-white/5">
-        <div className="flex gap-2">
-          <button onClick={reset} className="flex items-center gap-2 text-slate-400 hover:text-white transition-colors bg-white/5 px-4 py-2 rounded-xl text-xs font-bold border border-white/5"><RefreshCw className="w-3 h-3" /> New</button>
-          <button onClick={() => handleShare()} className="flex items-center gap-2 text-blue-400 hover:text-white transition-colors bg-blue-500/10 px-4 py-2 rounded-xl text-xs font-bold border border-blue-500/10">
-              {copiedShare ? <Check className="w-3 h-3" /> : <Share2 className="w-3 h-3" />} {copiedShare ? "Copied" : "Share"}
-          </button>
+    <div>
+      <header className="studio-page-head">
+        <div>
+          <div className="mono studio-eyebrow">Studio / Workspace</div>
+          <h1 className="studio-title" style={{ maxWidth: 900 }}>{status?.blog_title || 'Your finished issue.'}</h1>
+          <div className="orientation-note" style={{ marginTop: 14 }}><CheckCircle size={13} /> Completed · {status?.tone || tone} tone · {editedContent.split(/\s+/).filter(Boolean).length.toLocaleString()} words</div>
         </div>
-        <div className="flex gap-1 bg-black/40 p-1 rounded-xl">
-          {["preview", "plan", "evidence", "images", "seo", "publish", "linkedin"].map((tab) => (
-            <button key={tab} onClick={() => { setActiveTab(tab as any); setIsEditing(false); }} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === tab ? "bg-white/10 text-white shadow-lg" : "text-slate-500 hover:text-slate-300"}`}>{tab}</button>
-          ))}
+        <div className="workspace-actions">
+          <button type="button" className="btn btn-sm" onClick={reset}><RefreshCw size={12} /> New</button>
+          <button type="button" className="btn btn-sm" onClick={() => handleShare()}>{copiedShare ? <Check size={12} /> : <Share2 size={12} />} {copiedShare ? 'Copied' : 'Share'}</button>
+          <button type="button" className={`btn btn-sm ${isEditing ? 'btn-solid' : ''}`} onClick={() => setIsEditing((editing) => !editing)}>{isEditing ? <X size={12} /> : <Edit3 size={12} />} {isEditing ? 'Cancel edit' : 'Edit'}</button>
+          <button type="button" className="btn btn-sm" onClick={downloadBundle} disabled={isBundling}>{isBundling ? <Loader2 size={12} className="animate-spin" /> : <Archive size={12} />} ZIP</button>
         </div>
-        <div className="flex gap-2">
-          <button onClick={() => setIsEditing(!isEditing)} className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border transition-all ${isEditing ? 'bg-orange-500/20 text-orange-400 border-orange-500/20' : 'bg-white/5 text-slate-300 border-white/5 hover:bg-white/10'}`}>{isEditing ? <X className="w-3 h-3" /> : <Edit3 className="w-3 h-3" />} {isEditing ? "Cancel" : "Edit"}</button>
-          <button onClick={downloadBundle} disabled={isBundling} className="bg-blue-600 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 disabled:opacity-50"><Archive className="w-3 h-3" /> ZIP</button>
+      </header>
+
+      <div className="workspace-bar">
+        <div className="workspace-tabs" role="tablist" aria-label="Article workspace">
+          {tabs.map((tab) => <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className={`workspace-tab ${activeTab === tab ? 'is-active' : ''}`} onClick={() => { setActiveTab(tab); setIsEditing(false); }}>{tabLabels[tab]}</button>)}
         </div>
+        <span className="status-pill completed"><i />{status?.is_public ? 'Public share enabled' : 'Private issue'}</span>
       </div>
 
-      <AnimatePresence>
-          {publishMessage && (
-              <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className={`p-4 rounded-2xl border text-sm font-bold text-center ${publishMessage.type === 'success' ? 'bg-green-500/10 border-green-500/20 text-green-400' : 'bg-red-500/10 border-red-500/20 text-red-400'}`}>
-                  {publishMessage.text}
-              </motion.div>
-          )}
-      </AnimatePresence>
+      {publishMessage && <div className={`toast ${publishMessage.type === 'error' ? 'error' : ''}`} style={{ position: 'relative', top: 'auto', left: 'auto', transform: 'none', marginBottom: 14, width: '100%', borderRadius: 14 }}>{publishMessage.type === 'success' ? <CheckCircle size={15} /> : <AlertCircle size={15} />}{publishMessage.text}</div>}
 
-      <GlassCard className="min-h-[60vh] p-8">
-        {activeTab === "preview" && (
-          <div className="space-y-4 text-left">
-            <div className="flex justify-between items-center mb-8">
-              <div className="text-green-400 text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-2"><CheckCircle className="w-4 h-4" /> {status?.tone || tone} Tone</div>
-              {isEditing && <button onClick={handleSaveEdit} disabled={isSaving} className="bg-green-600 text-white px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest flex items-center gap-2 disabled:opacity-50">{isSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />} Save Changes</button>}
-            </div>
-            {isEditing ? <textarea value={editedContent} onChange={(e) => setContent(e.target.value)} className="w-full min-h-[70vh] bg-black/40 border border-white/10 rounded-2xl p-8 text-slate-300 font-mono text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-500/50 resize-none" /> : <MarkdownRenderer content={editedContent} />}
-          </div>
-        )}
-
-        {/* ... (Other tabs remain the same, just copied for context) ... */}
-        {activeTab === "linkedin" && (
-            <div className="py-12 max-w-2xl mx-auto text-left">
-                <div className="text-center mb-12">
-                  <Linkedin className="w-16 h-16 text-[#0077B5] mx-auto mb-4" />
-                  <h2 className="text-3xl font-black text-white tracking-tighter uppercase">LinkedIn Social Teaser</h2>
-                  <p className="text-slate-400 mt-2">Drive professional traffic with a high-impact social post.</p>
-                </div>
-
-                <div className="space-y-6">
-                    <div className="flex justify-between items-center bg-white/5 p-3 rounded-2xl border border-white/5 mb-4">
-                        <div className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-2 px-3">
-                            {isEditingTeaser ? <Edit3 className="w-3 h-3 text-orange-400" /> : <Type className="w-3 h-3 text-blue-400" />}
-                            {isEditingTeaser ? "Edit Mode" : "Preview Mode"}
-                        </div>
-                        <button 
-                          onClick={() => setIsEditingTeaser(!isEditingTeaser)}
-                          className={`px-4 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${isEditingTeaser ? 'bg-orange-500/20 text-orange-400' : 'bg-blue-500/20 text-blue-400'}`}
-                        >
-                          {isEditingTeaser ? "Done Editing" : "Manual Edit"}
-                        </button>
-                    </div>
-
-                    <div className="relative group">
-                        <div className="absolute -inset-1 bg-gradient-to-r from-[#0077B5] to-blue-600 rounded-3xl blur opacity-20 group-hover:opacity-40 transition-all" />
-                        
-                        {isEditingTeaser ? (
-                            <textarea 
-                              value={linkedinTeaser} 
-                              onChange={(e) => setLinkedinTeaser(e.target.value)}
-                              className="relative w-full h-[400px] bg-black/60 border border-[#0077B5]/30 rounded-3xl p-8 text-slate-200 font-sans text-base leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0077B5]/50 resize-none shadow-2xl"
-                            />
-                        ) : (
-                            <div className="relative w-full min-h-[400px] bg-black/60 border border-white/10 rounded-3xl p-8 text-slate-200 font-sans text-base leading-relaxed whitespace-pre-wrap shadow-2xl overflow-y-auto">
-                                {linkedinTeaser || "Generating your viral teaser..."}
-                            </div>
-                        )}
-
-                        {isGeneratingTeaser && (
-                            <div className="absolute inset-0 bg-black/40 backdrop-blur-sm rounded-3xl flex flex-col items-center justify-center gap-4">
-                                <Loader2 className="w-8 h-8 text-[#0077B5] animate-spin" />
-                                <p className="text-xs font-black text-white uppercase tracking-widest">AI is architecting your teaser...</p>
-                            </div>
-                        )}
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <button 
-                          onClick={generateLinkedinTeaser} 
-                          disabled={isGeneratingTeaser || isPublishingLI}
-                          className="flex items-center justify-center gap-2 py-4 rounded-2xl bg-white/5 border border-white/10 text-white font-bold hover:bg-white/10 transition-all"
-                        >
-                          <RefreshCw className={`w-4 h-4 ${isGeneratingTeaser ? 'animate-spin' : ''}`} /> Regenerate
-                        </button>
-                        
-                        {!user?.integrations?.linkedin?.connected ? (
-                            <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-bold flex items-center gap-2">
-                                <AlertCircle className="w-4 h-4" /> Connect LinkedIn in Profile to post.
-                            </div>
-                        ) : (
-                            <button 
-                              onClick={handlePublishLinkedin} 
-                              disabled={isPublishingLI || isGeneratingTeaser || !linkedinTeaser}
-                              className="flex items-center justify-center gap-3 py-4 rounded-2xl bg-[#0077B5] hover:bg-[#00639a] text-white font-bold transition-all shadow-lg shadow-[#0077B5]/20"
-                            >
-                              {isPublishingLI ? <Loader2 className="w-5 h-5 animate-spin" /> : <Rocket className="w-5 h-5" />}
-                              {linkedinUrl ? "UPDATE POST ON LINKEDIN" : "POST LIVE TO LINKEDIN"}
-                            </button>
-                        )}
-                    </div>
-
-                    {linkedinUrl && (
-                        <motion.a 
-                          initial={{ opacity: 0, y: 10 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          href={linkedinUrl} 
-                          target="_blank" 
-                          className="flex items-center justify-center gap-2 p-4 rounded-2xl bg-green-500/10 border border-green-500/20 text-green-400 text-sm font-black uppercase tracking-widest hover:bg-green-500/20 transition-all"
-                        >
-                          View Post on LinkedIn <ExternalLink className="w-4 h-4" />
-                        </motion.a>
-                    )}
-                </div>
-            </div>
-        )}
-
-        {activeTab === "publish" && (
-            <div className="py-12 max-w-2xl mx-auto text-center">
-                <div className="mb-12">
-                  <Rocket className="w-16 h-16 text-blue-500 mx-auto mb-4" />
-                  <h2 className="text-3xl font-black text-white tracking-tighter uppercase">Publishing Hub</h2>
-                  <p className="text-slate-400 mt-2">Connect your favorite platforms and share your masterpiece with the world.</p>
-                </div>
-
-                {publicationStatuses.length > 0 && (
-                    <div className="mb-8 p-6 rounded-3xl bg-white/5 border border-white/10 text-left">
-                        <div className="flex items-center justify-between mb-4">
-                            <h3 className="text-sm font-black uppercase tracking-widest text-slate-400">Publication status</h3>
-                            <button onClick={loadPublicationStatus} className="text-xs font-bold text-blue-400 hover:underline flex items-center gap-1">
-                                <RefreshCw className="w-3 h-3" /> Refresh
-                            </button>
-                        </div>
-                        <div className="space-y-3">
-                            {publicationStatuses.map((publication) => (
-                                <div key={publication.id} className="flex flex-col gap-2 p-4 rounded-2xl bg-black/30 border border-white/5 md:flex-row md:items-center md:justify-between">
-                                    <div>
-                                        <p className="text-sm font-bold text-white uppercase">{publication.platform} — {publication.status}</p>
-                                        <p className="text-xs text-slate-500">Attempt {publication.attempts}/{publication.max_attempts}{publication.last_error ? ` · ${publication.last_error}` : ""}</p>
-                                    </div>
-                                    <div className="flex items-center gap-3">
-                                        {publication.url && <a href={publication.url} target="_blank" rel="noopener noreferrer" className="text-xs font-bold text-blue-400 hover:underline flex items-center gap-1">Open <ExternalLink className="w-3 h-3" /></a>}
-                                        {(publication.status === "dead_letter" || publication.status === "retrying") && (
-                                            <button onClick={() => handleRetryPublication(publication.id)} className="text-xs font-bold text-purple-400 hover:underline">Retry</button>
-                                        )}
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                )}
-
-                <div className="grid grid-cols-1 gap-6 text-left">
-                    {/* Dev.to */}
-                    <div className="p-8 rounded-3xl bg-white/5 border border-white/10 hover:border-blue-500/30 transition-all group">
-                        <div className="flex items-center justify-between mb-6">
-                            <div className="flex items-center gap-4">
-                                <div className="w-12 h-12 bg-black rounded-xl flex items-center justify-center font-bold text-white border border-white/10">DEV</div>
-                                <div>
-                                    <h4 className="text-xl font-bold text-white">Dev.to</h4>
-                                    <p className="text-xs text-slate-500">Fastest-growing community for developers</p>
-                                </div>
-                            </div>
-                            {user?.integrations?.devto?.connected ? <span className="text-[10px] bg-blue-500/20 text-blue-400 px-3 py-1 rounded-full font-black uppercase tracking-widest">Connected</span> : <span className="text-[10px] bg-red-500/10 text-red-400 px-3 py-1 rounded-full font-black uppercase tracking-widest">Key Missing</span>}
-                        </div>
-                        {!user?.integrations?.devto?.connected ? <p className="text-sm text-slate-400 bg-black/20 p-4 rounded-2xl border border-white/5 italic text-center">Update your Dev.to key in <span className="text-blue-400 font-bold">Profile</span> to publish.</p> : (
-                            <div className="flex flex-col gap-4">
-                                <button onClick={handlePublishDevTo} disabled={isPublishing} className="w-full py-4 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-bold transition-all flex items-center justify-center gap-3 disabled:opacity-50">{isPublishing ? <Loader2 className="w-5 h-5 animate-spin" /> : <Rocket className="w-5 h-5" />} {publishUrl ? "RE-PUBLISH TO DEV.TO" : "PUBLISH LIVE TO DEV.TO"}</button>
-                                {publishUrl && <a href={publishUrl} target="_blank" className="flex items-center justify-center gap-2 text-blue-400 text-sm font-bold hover:underline">View Post on Dev.to <ExternalLink className="w-4 h-4" /></a>}
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Hashnode */}
-                    <div className="p-8 rounded-3xl bg-white/5 border border-white/10 hover:border-blue-500/30 transition-all group">
-                        <div className="flex items-center justify-between mb-6">
-                            <div className="flex items-center gap-4">
-                                <div className="w-12 h-12 bg-[#2942FF] rounded-xl flex items-center justify-center text-white border border-white/10"><HashnodeIcon /></div>
-                                <div><h4 className="font-bold text-white">Hashnode</h4><p className="text-xs text-slate-500">The home for developer blogs</p>
-                                </div>
-                            </div>
-                            {user?.integrations?.hashnode?.connected ? <span className="text-[10px] bg-blue-500/20 text-blue-400 px-3 py-1 rounded-full font-black uppercase tracking-widest">Connected</span> : <span className="text-[10px] bg-red-500/10 text-red-400 px-3 py-1 rounded-full font-black uppercase tracking-widest">Setup Missing</span>}
-                        </div>
-                        {!user?.integrations?.hashnode?.connected ? <p className="text-sm text-slate-400 bg-black/20 p-4 rounded-2xl border border-white/5 italic text-center">Setup Hashnode in <span className="text-blue-400 font-bold">Profile</span> to publish.</p> : (
-                            <div className="flex flex-col gap-4">
-                                <button onClick={handlePublishHashnode} disabled={isPublishingHN} className="w-full py-4 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-bold transition-all flex items-center justify-center gap-3 disabled:opacity-50">{isPublishingHN ? <Loader2 className="w-5 h-5 animate-spin" /> : <Rocket className="w-5 h-5" />} PUBLISH LIVE TO HASHNODE</button>
-                                {publishUrlHN && <a href={publishUrlHN} target="_blank" className="flex items-center justify-center gap-2 text-blue-400 text-sm font-bold hover:underline">View Post on Hashnode <ExternalLink className="w-4 h-4" /></a>}
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Medium Import */}
-                    <div className="p-8 rounded-3xl bg-white/5 border border-white/10 hover:border-[#00ab6c]/30 transition-all group">
-                        <div className="flex items-center justify-between mb-6">
-                            <div className="flex items-center gap-4">
-                                <div className="w-12 h-12 bg-black rounded-xl flex items-center justify-center text-white border border-white/10"><MediumIcon /></div>
-                                <div>
-                                    <h4 className="font-bold text-white">Medium</h4>
-                                    <p className="text-xs text-slate-500">Import via official Medium tool</p>
-                                </div>
-                            </div>
-                            <span className="text-[10px] bg-blue-500/20 text-blue-400 px-3 py-1 rounded-full font-black uppercase tracking-widest">URL Import Flow</span>
-                        </div>
-                        
-                        <div className="bg-black/40 border border-white/5 p-6 rounded-2xl space-y-4">
-                            <p className="text-xs text-slate-400 leading-relaxed italic">
-                              Note: Medium has restricted new API integrations. We've optimized the official import flow for you.
-                            </p>
-                            <div className="space-y-3">
-                              <div className="flex items-center justify-between gap-4 p-3 bg-white/5 rounded-xl border border-white/10">
-                                  <code className="text-[10px] text-blue-300 truncate">{getPublicShareUrl()}</code>
-                                  <button onClick={() => handleShare(getPublicShareUrl())} className="flex-shrink-0 p-2 hover:bg-blue-500/20 rounded-lg transition-all text-blue-400">
-                                      {copiedLink ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                                  </button>
-                              </div>
-                              <div className="space-y-2">
-                                  <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Quick Steps:</p>
-                                  <ol className="text-xs text-slate-400 list-decimal ml-4 space-y-1">
-                                      <li>Copy the Public URL above.</li>
-                                      <li>Open <a href="https://medium.com/p/import" target="_blank" className="text-blue-400 underline font-bold">Medium Import Story</a>.</li>
-                                      <li>Paste the URL and click <b>Import</b>.</li>
-                                  </ol>
-                              </div>
-                              <a 
-                                  href="https://medium.com/p/import" 
-                                  target="_blank" 
-                                  className="w-full py-4 rounded-2xl bg-[#00ab6c] hover:bg-[#008f56] text-white font-bold transition-all flex items-center justify-center gap-3"
-                              >
-                                  <ExternalLink className="w-5 h-5" /> OPEN MEDIUM IMPORTER
-                              </a>
-                            </div>
-                            <p className="text-[10px] text-slate-600 text-center italic mt-2">
-                              Sorry for this manual task, as Medium has blocked new API integrations, we are very sorry for that.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        )}
-
-        {activeTab === "seo" && (
-            <div className="space-y-12 text-left py-8">
-                <div>
-                  <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2"><SearchIcon className="w-5 h-5 text-blue-400" /> Meta Description</h3>
-                  <div className="bg-white/5 border border-white/10 p-6 rounded-2xl text-slate-300 italic leading-relaxed">"{status?.meta_description || "Generating..."}"</div>
-                </div>
-                <div>
-                  <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2"><Sparkles className="w-5 h-5 text-purple-400" /> Keywords</h3>
-                  <div className="flex flex-wrap gap-2">{status?.keywords?.split(",").map((kw, i) => <span key={i} className="bg-purple-500/10 border border-purple-500/20 text-purple-400 px-4 py-2 rounded-full text-xs font-bold">#{kw.trim()}</span>)}</div>
-                </div>
-            </div>
-        )}
-
-        {activeTab === "plan" && (
-          <div className="space-y-6 text-left">
-            <h3 className="text-xl font-bold text-white border-b border-white/10 pb-4">Strategic Architecture</h3>
-            <div className="grid gap-4">{status?.plan?.tasks?.map((task: any) => (<div key={task.id} className="bg-white/5 p-6 rounded-2xl border border-white/5"><div className="flex justify-between items-start mb-4"><h4 className="font-bold text-blue-300">#{task.id} {task.title}</h4><span className="text-[10px] font-black uppercase tracking-widest bg-white/10 px-3 py-1 rounded-full text-slate-400">{task.target_words} words</span></div><p className="text-slate-300 text-sm mb-4 leading-relaxed">{task.goal}</p></div>))}</div>
-          </div>
-        )}
-
-        {activeTab === "evidence" && (
-          <div className="space-y-6 text-left">
-            <h3 className="text-xl font-bold text-white border-b border-white/10 pb-4">Cited Research</h3>
-            <div className="grid gap-4">
-              {status?.evidence?.map((item: any, i: number) => (
-              <div key={i} className="bg-white/5 p-6 rounded-2xl border border-white/5 hover:bg-white/10 transition-all group">
-                  <a href={item.url} target="_blank" rel="noopener noreferrer" className="text-blue-400 font-bold hover:underline block mb-2 text-lg group-hover:text-blue-300">{item.title}</a>
-                  <div className="flex gap-3 text-[10px] font-black uppercase tracking-widest text-slate-600 mb-4"><span>{item.source || "Web"}</span><span>•</span><span>{item.published_at || "Archive"}</span></div>
-                  <p className="text-slate-400 text-sm italic leading-relaxed">"{item.snippet}"</p>
+      <section className="workspace-card">
+        <div className="workspace-card-head">
+          <span className="mono">Workspace / {tabLabels[activeTab]}</span>
+          <span className="mono">{isEditing ? 'Editing' : 'Read-only'} · {status?.status}</span>
+        </div>
+        <div className="workspace-card-body">
+          {activeTab === 'preview' && (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 20 }}>
+                <span className="mono" style={{ color: 'var(--muted)' }}>{status?.tone || tone} / {status?.is_public ? 'Public' : 'Private'}</span>
+                {isEditing && <button type="button" className="btn btn-solid btn-sm" onClick={handleSaveEdit} disabled={isSaving}>{isSaving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />} Save changes</button>}
               </div>
-              ))}
-              {(!status?.evidence || status?.evidence?.length === 0) && (
-                  <div className="py-20 text-center text-slate-500 italic">No research evidence was cited for this article.</div>
-              )}
+              {isEditing ? <textarea className="editor-textarea" value={editedContent} onChange={(event) => setContent(event.target.value)} /> : <div className="prose-editorial"><MarkdownRenderer content={editedContent} /></div>}
             </div>
-          </div>
-        )}
+          )}
 
-        {activeTab === "images" && (
-          <div className="space-y-6 text-left">
-            <h3 className="text-xl font-bold text-white border-b border-white/10 pb-4">Visual Gallery</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">{status?.images?.map((imgUrl: string, i: number) => (<div key={i} className="group relative overflow-hidden rounded-[2rem] border border-white/10 bg-black/40 shadow-2xl"><img src={`${apiUrl}${imgUrl}?t=${Date.now()}`} alt="Visual" className="w-full h-auto object-cover transition-transform duration-700 group-hover:scale-105" /></div>))}</div>
-          </div>
-        )}
-      </GlassCard>
+          {activeTab === 'plan' && (
+            <div>
+              <div className="mono" style={{ color: 'var(--muted)', marginBottom: 18 }}>Strategic architecture</div>
+              <div style={{ display: 'grid', gap: 10 }}>
+                {status?.plan?.tasks?.map((task: any) => (
+                  <div className="integration-card" key={task.id} style={{ marginBottom: 0 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start' }}><h3 style={{ fontFamily: 'var(--display)', fontWeight: 500, fontSize: 22, letterSpacing: '-.03em' }}>#{task.id} {task.title}</h3><span className="status-pill"><i />{task.target_words} words</span></div>
+                    <p className="helper-text" style={{ marginTop: 9 }}>{task.goal}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'evidence' && (
+            <div>
+              <div className="mono" style={{ color: 'var(--muted)', marginBottom: 18 }}>Cited research / {status?.evidence?.length || 0} sources</div>
+              {status?.evidence?.length ? <div className="evidence-list"><div className="evidence-head"><span>#</span><span>Source</span><span>Published</span><span>Status</span></div>{status.evidence.map((item: any, index: number) => <div className="evidence-row" key={`${item.url}-${index}`}><span className="ev-num">{String(index + 1).padStart(2, '0')}</span><div><a href={item.url} target="_blank" rel="noopener noreferrer"><strong>{item.title}</strong></a><span>{item.source || 'Web'}</span></div><span className="ev-use">{item.published_at || 'Archive'}</span><span className="ev-status">Linked</span></div>)}</div> : <div className="empty-state"><SearchIcon size={24} /><p>No research evidence was cited for this article.</p></div>}
+            </div>
+          )}
+
+          {activeTab === 'images' && (
+            <div><div className="mono" style={{ color: 'var(--muted)', marginBottom: 18 }}>Visual gallery</div>{status?.images?.length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 14 }}>{status.images.map((image: string, index: number) => <figure key={`${image}-${index}`} style={{ margin: 0, border: '1px solid var(--line)', borderRadius: 16, overflow: 'hidden', background: 'var(--bg)' }}><img src={`${apiUrl}${image}?t=${Date.now()}`} alt={`Generated visual ${index + 1}`} style={{ width: '100%', aspectRatio: '16 / 10', objectFit: 'cover' }} /></figure>)}</div> : <div className="empty-state"><ImageIcon size={24} /><p>No images were generated for this issue.</p></div>}</div>
+          )}
+
+          {activeTab === 'seo' && (
+            <div style={{ display: 'grid', gap: 22, maxWidth: 820 }}>
+              <div><div className="mono" style={{ color: 'var(--muted)', marginBottom: 9 }}>Meta description</div><div className="seo-field" style={{ padding: 16 }}>{status?.meta_description || 'Generating…'}</div></div>
+              <div><div className="mono" style={{ color: 'var(--muted)', marginBottom: 9 }}>Primary keywords</div><div className="seo-keywords">{status?.keywords?.split(',').map((keyword) => <span key={keyword}>{keyword.trim()}</span>)}</div></div>
+            </div>
+          )}
+
+          {activeTab === 'publish' && (
+            <div>
+              <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 20, marginBottom: 22 }}><div><div className="mono" style={{ color: 'var(--muted)' }}>Publishing hub</div><h2 className="panel-title" style={{ marginTop: 8 }}>Send it into the world.</h2></div><button type="button" className="btn btn-sm" onClick={loadPublicationStatus}><RefreshCw size={12} /> Refresh status</button></div>
+              {publicationStatuses.length > 0 && <div className="panel" style={{ marginBottom: 18 }}><div className="panel-head"><span className="mono">Publication status</span><span className="mono">{publicationStatuses.length}</span></div>{publicationStatuses.map((publication) => <div className="queue-row" key={publication.id}><div><strong>{publication.platform} · {publication.status}</strong><span>Attempt {publication.attempts}/{publication.max_attempts}{publication.last_error ? ` · ${publication.last_error}` : ''}</span></div><div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>{publication.url && <a href={publication.url} target="_blank" rel="noopener noreferrer" className="platform-link" style={{ margin: 0, padding: 0, border: 0 }}>Open <ExternalLink size={11} /></a>}{(publication.status === 'dead_letter' || publication.status === 'retrying') && <button type="button" className="mono" onClick={() => handleRetryPublication(publication.id)}>Retry</button>}</div></div>)}</div>}
+              <div className="publishing-grid">
+                <article className="publishing-card"><div className="publishing-card-top"><span className="publishing-mark"><PlatformLogo platform="devto" size={18} /></span><span className={`status-pill ${user?.integrations?.devto?.connected ? 'completed' : ''}`}><i />{user?.integrations?.devto?.connected ? 'Connected' : 'Key missing'}</span></div><h3>Dev.to</h3><p>Native formatting built for developer readers.</p>{user?.integrations?.devto?.connected ? <><button type="button" className="btn btn-solid btn-block" style={{ marginTop: 18 }} onClick={handlePublishDevTo} disabled={isPublishing}>{isPublishing ? <Loader2 size={13} className="animate-spin" /> : <Rocket size={13} />} {publishUrl ? 'Re-publish' : 'Publish live'}</button>{publishUrl && <a href={publishUrl} target="_blank" rel="noopener noreferrer" className="helper-text" style={{ display: 'block', textAlign: 'center', marginTop: 10 }}>View post ↗</a>}</> : <button type="button" className="btn btn-block" style={{ marginTop: 18 }} onClick={onNavigateToProfile}>Add Dev.to key</button>}</article>
+                <article className="publishing-card"><div className="publishing-card-top"><span className="publishing-mark"><PlatformLogo platform="hashnode" size={18} /></span><span className={`status-pill ${user?.integrations?.hashnode?.connected ? 'completed' : ''}`}><i />{user?.integrations?.hashnode?.connected ? 'Connected' : 'Setup missing'}</span></div><h3>Hashnode</h3><p>Developer publication with your own domain.</p>{user?.integrations?.hashnode?.connected ? <><button type="button" className="btn btn-solid btn-block" style={{ marginTop: 18 }} onClick={handlePublishHashnode} disabled={isPublishingHN}>{isPublishingHN ? <Loader2 size={13} className="animate-spin" /> : <Rocket size={13} />} Publish live</button>{publishUrlHN && <a href={publishUrlHN} target="_blank" rel="noopener noreferrer" className="helper-text" style={{ display: 'block', textAlign: 'center', marginTop: 10 }}>View post ↗</a>}</> : <button type="button" className="btn btn-block" style={{ marginTop: 18 }} onClick={onNavigateToProfile}>Set up Hashnode</button>}</article>
+                <article className="publishing-card"><div className="publishing-card-top"><span className="publishing-mark"><PlatformLogo platform="medium" size={18} /></span><span className="status-pill"><i />Import flow</span></div><h3>Medium</h3><p>Medium restricts new API integrations. Use the official import flow with your public share URL.</p><div style={{ display: 'flex', gap: 8, marginTop: 16 }}><button type="button" className="btn btn-sm" onClick={() => handleShare(getPublicShareUrl())}>{copiedLink ? <Check size={12} /> : <Copy size={12} />} {copiedLink ? 'Copied' : 'Copy URL'}</button><a href="https://medium.com/p/import" target="_blank" rel="noopener noreferrer" className="btn btn-sm">Open importer <ExternalLink size={12} /></a></div></article>
+                <article className="publishing-card"><div className="publishing-card-top"><span className="publishing-mark"><PlatformLogo platform="linkedin" size={18} /></span><span className={`status-pill ${user?.integrations?.linkedin?.connected ? 'completed' : ''}`}><i />{user?.integrations?.linkedin?.connected ? 'Connected' : 'Setup missing'}</span></div><h3>LinkedIn</h3><p>Publish a high-signal teaser, then send readers to the full article.</p><button type="button" className="btn btn-block" style={{ marginTop: 18 }} onClick={() => setActiveTab('linkedin')} disabled={!user?.integrations?.linkedin?.connected}>{user?.integrations?.linkedin?.connected ? 'Open LinkedIn teaser' : 'Connect LinkedIn'}</button></article>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'linkedin' && (
+            <div style={{ maxWidth: 760 }}>
+              <div className="mono" style={{ color: 'var(--muted)' }}>LinkedIn / Social teaser</div>
+              <h2 className="panel-title">A high-signal teaser.</h2>
+              <p className="panel-copy">Drive professional traffic to the full article. Regenerate the copy, edit it, or post when it reads right.</p>
+              <div className="field" style={{ marginTop: 22 }}>
+                <label>Teaser</label>
+                {isEditingTeaser ? <textarea className="textarea" rows={7} value={linkedinTeaser} onChange={(event) => setLinkedinTeaser(event.target.value)} /> : <div className="seo-field" style={{ minHeight: 160, lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>{isGeneratingTeaser ? 'Generating your teaser…' : linkedinTeaser || 'Generate a teaser to begin.'}</div>}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 16 }}>
+                <button type="button" className="btn" onClick={() => setIsEditingTeaser((editing) => !editing)}><Edit3 size={12} />{isEditingTeaser ? 'Done editing' : 'Edit teaser'}</button>
+                <button type="button" className="btn" onClick={generateLinkedinTeaser} disabled={isGeneratingTeaser || isPublishingLI}>{isGeneratingTeaser ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />} Regenerate</button>
+                {user?.integrations?.linkedin?.connected ? <button type="button" className="btn btn-solid" onClick={handlePublishLinkedin} disabled={isPublishingLI || isGeneratingTeaser || !linkedinTeaser}>{isPublishingLI ? <Loader2 size={12} className="animate-spin" /> : <Rocket size={12} />}{linkedinUrl ? 'Update post' : 'Post to LinkedIn'}</button> : <button type="button" className="btn" onClick={onNavigateToProfile}>Connect LinkedIn</button>}
+              </div>
+              {linkedinUrl && <a href={linkedinUrl} target="_blank" rel="noopener noreferrer" className="helper-text" style={{ display: 'inline-flex', gap: 6, marginTop: 16 }}>View post on LinkedIn <ExternalLink size={12} /></a>}
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

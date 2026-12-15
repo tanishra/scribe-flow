@@ -27,6 +27,7 @@ interface User {
 interface AuthContextType {
   user: User | null;
   isLoading: boolean;
+  serverIssue: boolean;
   login: () => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -103,20 +104,30 @@ axios.interceptors.response.use(
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [serverIssue, setServerIssue] = useState(false);
 
   const refreshUser = async () => {
     try {
-      const res = await axios.get(`${API_URL}/api/v1/auth/me`);
+      const res = await axios.get(`${API_URL}/api/v1/auth/me`, { timeout: 8000 });
       setUser(res.data);
-    } catch (e) {
-      setUser(null);
+      setServerIssue(false);
+    } catch (e: any) {
+      const status = e?.response?.status;
+      if (status && status < 500) {
+        // The server answered with an auth decision (401/403): signed out.
+        setUser(null);
+        setServerIssue(false);
+      } else {
+        // No response, a timeout, or a 5xx: the service is unreachable.
+        setServerIssue(true);
+      }
     }
   };
 
   useEffect(() => {
     refreshUser().finally(() => setIsLoading(false));
 
-    const handleExpired = () => setUser(null);
+    const handleExpired = () => { setUser(null); setServerIssue(false); };
     window.addEventListener(AUTH_EXPIRED_EVENT, handleExpired);
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleExpired);
   }, []);
@@ -132,11 +143,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // The cookie may already be gone; local state still clears.
     } finally {
       setUser(null);
+      setServerIssue(false);
     }
   };
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, isLoading, serverIssue, login, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

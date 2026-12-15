@@ -1,29 +1,66 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth, getApiUrl } from '../contexts/AuthContext';
-import { GlassCard } from './GlassCard';
 import { Mail, ShieldCheck, ArrowRight, Loader2 } from 'lucide-react';
 import { GoogleLogin } from '@react-oauth/google';
 import axios from 'axios';
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+
+function apiErrorMessage(error: any, fallback: string) {
+  const detail = error?.response?.data?.detail;
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) return detail.map((item: any) => item?.msg || String(item)).join(' ');
+  return fallback;
+}
+
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, user } = useAuth();
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [step, setStep] = useState<'email' | 'otp'>('email');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-
+  const [emailTouched, setEmailTouched] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const requestedNext = new URLSearchParams(location.search).get('next') || '/studio';
+  const next = requestedNext.startsWith('/') && !requestedNext.startsWith('//') ? requestedNext : '/studio';
   const apiUrl = getApiUrl();
+
+  useEffect(() => {
+    if (user) navigate(next, { replace: true });
+  }, [user, navigate, next]);
+
+  const normalizedEmail = email.trim();
+  const emailIsValid = EMAIL_RE.test(normalizedEmail);
+
+  const validateEmail = () => {
+    setEmailTouched(true);
+    if (!normalizedEmail) {
+      setError('Enter your email address.');
+      return false;
+    }
+    if (!EMAIL_RE.test(normalizedEmail)) {
+      setError('Enter a valid email address, for example name@example.com.');
+      return false;
+    }
+    setError('');
+    return true;
+  };
 
   const handleSendOTP = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!validateEmail()) return;
     setLoading(true);
     setError('');
     try {
-      await axios.post(`${apiUrl}/api/v1/auth/send-otp`, { identifier: email });
+      await axios.post(`${apiUrl}/api/v1/auth/send-otp`, { identifier: normalizedEmail });
+      setEmail(normalizedEmail);
       setStep('otp');
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to send OTP. Try again.');
+      setError(apiErrorMessage(err, 'Failed to send OTP. Try again.'));
     } finally {
       setLoading(false);
     }
@@ -31,16 +68,18 @@ export function LoginPage() {
 
   const handleVerifyOTP = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!/^\d{6}$/.test(otp)) {
+      setError('Enter the 6-digit code from your email.');
+      return;
+    }
     setLoading(true);
     setError('');
     try {
-      await axios.post(`${apiUrl}/api/v1/auth/verify-otp`, {
-        identifier: email,
-        code: otp
-      });
+      await axios.post(`${apiUrl}/api/v1/auth/verify-otp`, { identifier: normalizedEmail, code: otp });
       await login();
+      navigate(next, { replace: true });
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Invalid OTP.');
+      setError(apiErrorMessage(err, 'Invalid or expired OTP.'));
     } finally {
       setLoading(false);
     }
@@ -48,119 +87,94 @@ export function LoginPage() {
 
   const handleGoogleSuccess = async (response: any) => {
     setLoading(true);
+    setError('');
     try {
-      // The standard GoogleLogin component returns 'credential' which is the ID Token
-      await axios.post(`${apiUrl}/api/v1/auth/google-login`, {
-        token: response.credential
-      });
+      await axios.post(`${apiUrl}/api/v1/auth/google-login`, { token: response.credential });
       await login();
-    } catch (err) {
-      setError('Google Login failed.');
+      navigate(next, { replace: true });
+    } catch (err: any) {
+      setError(apiErrorMessage(err, 'Google Login failed.'));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4">
-      <GlassCard className="w-full max-w-md p-8">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-blue-600/20 text-blue-500 mb-4">
-            <ShieldCheck className="w-8 h-8" />
-          </div>
-          <h1 className="text-3xl font-bold text-white mb-2">Welcome Back</h1>
-          <p className="text-slate-400">Secure access to your AI writing studio</p>
+    <div className="auth-page">
+      <section className="auth-story">
+        <Link className="auth-brand" to="/"><span className="brand-orb" /> AuthoGraph</Link>
+        <div className="auth-story-body">
+          <div className="mono" style={{ color: 'var(--muted)', marginBottom: 22 }}>Studio access / Workspace</div>
+          <h1 className="auth-story-title">Ideas,<br /><span>engineered</span><br /><em>into authority.</em></h1>
+          <p className="auth-story-copy">One idea becomes a researched, edited, measured, publishable article — carried by a production spine built for real work.</p>
         </div>
+        <div>
+          <div className="auth-story-quote">“A successful publish is not an event. It is a durable fact.”</div>
+        </div>
+      </section>
 
-        {error && (
-          <div className="mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
-            {error}
+      <section className="auth-panel-wrap">
+        <div className="auth-panel">
+          <div className="auth-panel-head">
+            <div className="auth-panel-icon"><ShieldCheck size={22} /></div>
+            <h1>Welcome back.</h1>
+            <p>Secure access to your writing studio.</p>
           </div>
-        )}
 
-        {step === 'email' ? (
-          <div className="space-y-6">
-            {/* 
-                Standard GoogleLogin component centered with no custom wrapper background
-            */}
-            <div className="flex justify-center w-full overflow-hidden py-2">
-              <div className="scale-110 origin-center">
-                <GoogleLogin
-                    onSuccess={handleGoogleSuccess}
-                    onError={() => setError('Google Sign-In failed')}
-                    useOneTap
-                    theme="filled_black"
-                    shape="pill"
-                    text="continue_with"
-                    width="250px"
-                />
-              </div>
-            </div>
+          {error && <div className="auth-error" role="alert" aria-live="polite">{error}</div>}
 
-            <div className="relative my-8">
-              <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-white/5"></div></div>
-              <div className="relative flex justify-center text-xs uppercase"><span className="bg-[#0a0a0a] px-4 text-slate-500 font-bold tracking-widest">Or login with Email</span></div>
-            </div>
-
-            <form onSubmit={handleSendOTP} className="space-y-4">
-              <div className="space-y-2 text-left">
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-widest ml-1">Email Address</label>
-                <div className="relative">
-                  <Mail className="absolute left-4 top-3.5 w-5 h-5 text-slate-500" />
-                  <input
-                    required
-                    type="email"
-                    placeholder="name@example.com"
-                    className="w-full bg-black/20 border border-white/10 rounded-xl py-3.5 pl-12 pr-4 text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50 transition-all"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
+          {step === 'email' ? (
+            <div className="auth-form" style={{ marginTop: error ? 14 : 0 }}>
+              {GOOGLE_CLIENT_ID ? (
+                <>
+                  <div className="auth-google">
+                    <GoogleLogin
+                      onSuccess={handleGoogleSuccess}
+                      onError={() => setError('Google Sign-In failed')}
+                      useOneTap
+                      theme="filled_black"
+                      shape="pill"
+                      text="continue_with"
+                      width="250px"
+                    />
+                  </div>
+                  <div className="auth-divider">or continue with email</div>
+                </>
+              ) : (
+                <>
+                  <div className="auth-note">Google sign-in is not configured in this build. Use email below.</div>
+                  <div className="auth-divider">continue with email</div>
+                </>
+              )}
+              <form onSubmit={handleSendOTP} className="auth-form">
+                <div className="field">
+                  <label htmlFor="auth-email">Email address</label>
+                  <div style={{ position: 'relative' }}>
+                    <Mail size={15} style={{ position: 'absolute', left: 13, top: 12, color: 'var(--muted)' }} />
+                    <input id="auth-email" required type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} placeholder="name@example.com" className="input" style={{ paddingLeft: 38 }} value={email} aria-invalid={emailTouched && !emailIsValid} onChange={(e) => { setEmail(e.target.value); if (error) setError(''); }} onBlur={() => { if (email.trim()) validateEmail(); }} />
+                  </div>
                 </div>
-              </div>
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20 active:scale-95 disabled:opacity-50"
-              >
-                {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Continue with OTP'}
-                <ArrowRight className="w-5 h-5" />
-              </button>
-            </form>
-          </div>
-        ) : (
-          <form onSubmit={handleVerifyOTP} className="space-y-4">
-            <div className="space-y-2 text-left">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-widest ml-1">Enter Verification Code</label>
-              <input
-                required
-                type="text"
-                placeholder="000000"
-                maxLength={6}
-                className="w-full bg-black/20 border border-white/10 rounded-xl py-4 text-center text-2xl font-bold tracking-[0.5em] text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50 transition-all"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value)}
-              />
-              <p className="text-xs text-slate-500 text-center mt-4">
-                We sent a 6-digit code to <span className="text-white font-medium">{email}</span>
-              </p>
+                <button type="submit" disabled={loading} className="btn btn-solid btn-block">
+                  {loading ? <Loader2 size={15} className="animate-spin" /> : 'Continue with OTP'} <ArrowRight size={15} />
+                </button>
+              </form>
             </div>
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20"
-            >
-              {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Verify & Login'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setStep('email')}
-              className="w-full text-slate-500 hover:text-white text-sm font-medium transition-colors py-2"
-            >
-              Change Email
-            </button>
-          </form>
-        )}
-      </GlassCard>
+          ) : (
+            <form onSubmit={handleVerifyOTP} className="auth-form" style={{ marginTop: 8 }}>
+              <div className="field">
+                <label htmlFor="auth-otp">Verification code</label>
+                <input id="auth-otp" required type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" placeholder="000000" maxLength={6} className="input" style={{ textAlign: 'center', fontSize: 24, letterSpacing: '.35em' }} value={otp} aria-invalid={otp.length > 0 && otp.length !== 6} onChange={(e) => { setOtp(e.target.value.replace(/\D/g, '').slice(0, 6)); if (error) setError(''); }} />
+                <p className="helper-text" style={{ textAlign: 'center', marginTop: 6 }}>We sent a 6-digit code to {email}</p>
+              </div>
+              <button type="submit" disabled={loading || otp.length !== 6} className="btn btn-solid btn-block">
+                {loading ? <Loader2 size={15} className="animate-spin" /> : 'Verify & enter studio'}
+              </button>
+              <button type="button" className="btn btn-block" onClick={() => { setStep('email'); setOtp(''); setError(''); }}>Change email</button>
+            </form>
+          )}
+          <div className="auth-back"><Link to="/">← Back to AuthoGraph</Link></div>
+        </div>
+      </section>
     </div>
   );
 }

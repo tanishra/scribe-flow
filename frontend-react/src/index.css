@@ -1,18 +1,39 @@
+@import './styles/cinematic.css';
+@import './styles/studio.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
+  font-family: 'Manrope', system-ui, sans-serif;
   color-scheme: dark;
+}
+
+html {
+  background: #070707;
 }
 
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background-color: #0f172a;
-  color: #f8fafc;
+  background: #070707;
+  color: #ECE6DA;
+  overflow-x: hidden;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+.studio-loading {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
 }

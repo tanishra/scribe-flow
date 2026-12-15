@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, List, Optional
 
 from pydantic import BaseModel, Field
@@ -26,6 +27,7 @@ class UpdateBlogRequest(BaseModel):
 class JobStatusResponse(BaseModel):
     job_id: str
     status: str
+    created_at: Optional[datetime] = None
     blog_title: Optional[str] = None
     download_url: Optional[str] = None
     images: List[str] = Field(default_factory=list)

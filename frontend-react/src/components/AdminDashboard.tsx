@@ -7,14 +7,14 @@ import {
     TrendingUp, Coins, BarChart3, MoreVertical, UserX, UserCheck, ChevronRight,
     ExternalLink, Eye, X, Globe, Key, BookOpen, Linkedin, Receipt
 } from 'lucide-react';
-import { GlassCard } from './GlassCard';
 import { getApiUrl } from '../contexts/AuthContext';
+import { PlatformLogo } from './ui/PlatformLogo';
 import { MarkdownRenderer } from './MarkdownRenderer';
 
 // Custom Brand Icons
 const HashnodeIcon = ({ size = "w-4 h-4" }: { size?: string }) => (
   <svg viewBox="0 0 24 24" className={`${size} fill-current`} xmlns="http://www.w3.org/2000/svg">
-    <path d="M22.351 8.019l-6.37a5.63 5.63 0 00-7.962 0l-6.37 6.37a5.63 5.63 0 000 7.962l6.37 6.37a5.63 5.63 0 007.962 0l6.37-6.37a5.63 5.63 0 000-7.962zM12 15.953a3.953 3.953 0 110-7.906 3.953 3.953 0 010 7.906z" />
+    <path d="M22.351 8.019l-6.37-6.37a5.63 5.63 0 00-7.962 0l-6.37 6.37a5.63 5.63 0 000 7.962l6.37 6.37a5.63 5.63 0 007.962 0l6.37-6.37a5.63 5.63 0 000-7.962zM12 15.953a3.953 3.953 0 110-7.906 3.953 3.953 0 010 7.906z" />
   </svg>
 );
 
@@ -74,6 +74,20 @@ interface TransactionData {
     razorpay_payment_id: string;
     created_at: string;
 }
+
+
+const parseApiDate = (value: string): Date => {
+  if (!value) return new Date(NaN);
+  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/.test(value);
+  return new Date(hasZone ? value : `${value}Z`);
+};
+
+const formatDate = (value: string) => parseApiDate(value).toLocaleDateString('en-IN');
+const formatDateTime = (value: string) => parseApiDate(value).toLocaleString('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
 
 interface Stats {
   total_users: number;
@@ -172,67 +186,38 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
     u.full_name?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  if (loading) return <div className="py-20 text-center text-blue-500 animate-pulse font-bold tracking-widest uppercase">Initializing Admin Engine...</div>;
+  if (loading) return <div className="loading-page">Loading admin insights…</div>;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8 space-y-8">
-      <div className="flex items-center justify-between">
-        <button onClick={onBack} className="flex items-center gap-2 text-slate-400 hover:text-white transition-colors group">
-          <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-          Back to Dashboard
-        </button>
-        <div className="text-right">
-            <h2 className="text-2xl font-black text-white flex items-center justify-end gap-3 tracking-tighter">
-                <ShieldCheck className="w-6 h-6 text-blue-500" />
-                SYSTEM CONTROL
-            </h2>
-            <p className="text-[10px] text-slate-500 font-bold uppercase tracking-[0.2em] mt-1">Platform Integrity & Insights</p>
+    <div className="admin-page">
+      <header className="studio-page-head">
+        <div><div className="mono studio-eyebrow">Admin / System control</div><h1 className="studio-title">Platform<br /><span className="dim">integrity.</span></h1></div>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 14 }}>
+          <button type="button" className="btn btn-sm" onClick={onBack}><ArrowLeft size={12} /> Back to studio</button>
+          <p><strong>Admin access</strong> · platform integrity &amp; insights</p>
         </div>
-      </div>
+      </header>
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="admin-kpis" style={{ marginBottom: 18 }}>
         {[
-          { label: 'Total Creators', value: stats?.total_users, icon: Users, color: 'text-blue-400' },
-          { label: 'Intel Jobs', value: stats?.total_blogs, icon: FileText, color: 'text-green-400' },
-          { label: 'Revenue', value: `₹${stats?.total_revenue}`, icon: Coins, color: 'text-yellow-400' },
-          { label: 'DEV / HN / MED / LI', value: `${stats?.devto_published} / ${stats?.hashnode_published} / ${stats?.medium_published} / ${stats?.linkedin_published}`, icon: Globe, color: 'text-purple-400' },
-        ].map((s, i) => (
-          <GlassCard key={i} className="p-6">
-            <div className="flex flex-col gap-4">
-              <div className={`w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center ${s.color}`}>
-                <s.icon className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">{s.label}</p>
-                <p className="text-2xl font-black text-white">{s.value}</p>
-              </div>
-            </div>
-          </GlassCard>
+          { label: 'Total creators', value: stats?.total_users, icon: Users },
+          { label: 'Intel jobs', value: stats?.total_blogs, icon: FileText },
+          { label: 'Revenue', value: `₹${stats?.total_revenue ?? 0}`, icon: Coins },
+          { label: 'DEV / HN / MED / LI', value: `${stats?.devto_published ?? 0} / ${stats?.hashnode_published ?? 0} / ${stats?.medium_published ?? 0} / ${stats?.linkedin_published ?? 0}`, icon: Globe },
+        ].map((item) => (
+          <div className="kpi" key={item.label}><div style={{ display: 'flex', justifyContent: 'space-between' }}><span className="mono">{item.label}</span><item.icon size={15} /></div><strong>{item.value}</strong></div>
         ))}
       </div>
 
-      {/* Tab Navigation */}
-      <div className="flex flex-wrap gap-2 p-1 bg-white/5 border border-white/10 rounded-2xl w-fit">
+      <div className="segmented" style={{ marginBottom: 18 }}>
         {[
             { id: 'users', label: 'Users', icon: Users },
-            { id: 'blogs', label: 'Global Feed', icon: FileText },
+            { id: 'blogs', label: 'Global feed', icon: FileText },
             { id: 'transactions', label: 'Revenue', icon: Receipt },
             { id: 'feedback', label: 'Support', icon: MessageSquare },
             { id: 'analytics', label: 'Growth', icon: BarChart3 },
         ].map((tab) => (
-            <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id as any)}
-                className={`flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-bold transition-all ${
-                    activeTab === tab.id 
-                    ? "bg-blue-600 text-white shadow-lg shadow-blue-600/20" 
-                    : "text-slate-400 hover:text-white hover:bg-white/5"
-                }`}
-            >
-                <tab.icon className="w-4 h-4" />
-                {tab.label}
-            </button>
+            <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id as any)} className={activeTab === tab.id ? 'is-active' : ''}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><tab.icon size={12} />{tab.label}</span></button>
         ))}
       </div>
 
@@ -243,7 +228,7 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
         >
-            <GlassCard className="overflow-hidden min-h-[50vh]">
+            <section className="panel panel-admin" style={{ minHeight: "50vh" }}>
                 {activeTab === 'users' && (
                     <>
                         <div className="p-4 border-b border-white/5 flex justify-end">
@@ -287,9 +272,9 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                                             </td>
                                             <td className="p-4">
                                                 <div className="flex gap-2 text-white">
-                                                    {u.integrations?.devto?.connected && <span className="w-6 h-6 bg-black rounded flex items-center justify-center text-[8px] font-black border border-white/10" title="Dev.to Connected">DEV</span>}
-                                                    {u.integrations?.hashnode?.connected && <span className="w-6 h-6 bg-[#2942FF] rounded flex items-center justify-center border border-white/10" title="Hashnode Connected"><HashnodeIcon size="w-3 h-3" /></span>}
-                                                    {u.integrations?.linkedin?.connected && <span className="w-6 h-6 bg-[#0077B5] rounded flex items-center justify-center border border-white/10" title="LinkedIn Connected"><Linkedin size="w-3 h-3" /></span>}
+                                                    {u.integrations?.devto?.connected && <span className="w-6 h-6 bg-black rounded flex items-center justify-center text-[8px] font-black border border-white/10" title="Dev.to Connected"><PlatformLogo platform="devto" size={12} /></span>}
+                                                    {u.integrations?.hashnode?.connected && <span className="w-6 h-6 bg-white/10 rounded flex items-center justify-center border border-white/10" title="Hashnode Connected"><PlatformLogo platform="hashnode" size={12} /></span>}
+                                                    {u.integrations?.linkedin?.connected && <span className="w-6 h-6 bg-white/10 rounded flex items-center justify-center border border-white/10" title="LinkedIn Connected"><PlatformLogo platform="linkedin" size={12} /></span>}
                                                     {!u.integrations?.devto?.connected && !u.integrations?.hashnode?.connected && !u.integrations?.linkedin?.connected && <span className="text-[10px] text-slate-600 font-bold uppercase tracking-widest">None</span>}
                                                 </div>
                                             </td>
@@ -303,7 +288,7 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                                                 </button>
                                             </td>
                                             <td className="p-4 text-xs text-slate-500 font-medium">
-                                                {new Date(u.created_at + "Z").toLocaleDateString('en-IN')}
+                                                {formatDate(u.created_at)}
                                             </td>
                                             <td className="p-4 text-center">
                                                 <button 
@@ -348,10 +333,10 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                                         </td>
                                         <td className="p-4">
                                             <div className="flex gap-2 text-white">
-                                                {b.devto_url ? <a href={b.devto_url} target="_blank" className="w-6 h-6 bg-black rounded flex items-center justify-center text-[8px] font-black hover:bg-blue-600 transition-colors" title="View on Dev.to">DEV</a> : <span className="w-6 h-6 rounded border border-white/5 opacity-20"></span>}
-                                                {b.hashnode_url ? <a href={b.hashnode_url} target="_blank" className="w-6 h-6 bg-[#2942FF] rounded flex items-center justify-center hover:bg-blue-600 transition-colors" title="View on Hashnode"><HashnodeIcon size="w-3 h-3" /></a> : <span className="w-6 h-6 rounded border border-white/5 opacity-20"></span>}
-                                                {b.medium_url ? <a href={b.medium_url} target="_blank" className="w-6 h-6 bg-black rounded flex items-center justify-center hover:bg-blue-600 transition-colors" title="View on Medium"><MediumIcon size="w-3 h-3" /></a> : <span className="w-6 h-6 rounded border border-white/5 opacity-20"></span>}
-                                                {b.linkedin_url ? <a href={b.linkedin_url} target="_blank" className="w-6 h-6 bg-[#0077B5] rounded flex items-center justify-center hover:bg-blue-600 transition-colors" title="View on LinkedIn"><Linkedin size="w-3 h-3" /></a> : <span className="w-6 h-6 rounded border border-white/5 opacity-20"></span>}
+                                                {b.devto_url ? <a href={b.devto_url} target="_blank" rel="noopener noreferrer" className="w-6 h-6 bg-black rounded flex items-center justify-center text-[8px] font-black hover:bg-blue-600 transition-colors" title="View on Dev.to"><PlatformLogo platform="devto" size={12} /></a> : <span className="w-6 h-6 rounded border border-white/5 opacity-20"></span>}
+                                                {b.hashnode_url ? <a href={b.hashnode_url} target="_blank" rel="noopener noreferrer" className="w-6 h-6 bg-white/10 rounded flex items-center justify-center hover:bg-blue-600 transition-colors" title="View on Hashnode"><PlatformLogo platform="hashnode" size={12} /></a> : <span className="w-6 h-6 rounded border border-white/5 opacity-20"></span>}
+                                                {b.medium_url ? <a href={b.medium_url} target="_blank" rel="noopener noreferrer" className="w-6 h-6 bg-black rounded flex items-center justify-center hover:bg-blue-600 transition-colors" title="View on Medium"><PlatformLogo platform="medium" size={12} /></a> : <span className="w-6 h-6 rounded border border-white/5 opacity-20"></span>}
+                                                {b.linkedin_url ? <a href={b.linkedin_url} target="_blank" rel="noopener noreferrer" className="w-6 h-6 bg-white/10 rounded flex items-center justify-center hover:bg-blue-600 transition-colors" title="View on LinkedIn"><PlatformLogo platform="linkedin" size={12} /></a> : <span className="w-6 h-6 rounded border border-white/5 opacity-20"></span>}
                                             </div>
                                         </td>
                                         <td className="p-4 text-center">
@@ -371,11 +356,7 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                                             </select>
                                         </td>
                                         <td className="p-4 text-[10px] text-slate-500 font-mono text-right pr-8 whitespace-nowrap">
-                                            {new Date(b.created_at + "Z").toLocaleString('en-IN', { 
-                                                timeZone: 'Asia/Kolkata',
-                                                dateStyle: 'medium', 
-                                                timeStyle: 'short' 
-                                            })}
+                                            {formatDateTime(b.created_at)}
                                         </td>
                                         <td className="p-4 text-right pr-8">
                                             <button 
@@ -433,11 +414,7 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                                             <p className="text-[9px] text-slate-500 font-mono">PAY: {t.razorpay_payment_id}</p>
                                         </td>
                                         <td className="p-4 text-[10px] text-slate-500 font-mono text-right pr-8 whitespace-nowrap">
-                                            {new Date(t.created_at + "Z").toLocaleString('en-IN', { 
-                                                timeZone: 'Asia/Kolkata',
-                                                dateStyle: 'medium', 
-                                                timeStyle: 'short' 
-                                            })}
+                                            {formatDateTime(t.created_at)}
                                         </td>
                                     </tr>
                                 ))}
@@ -469,7 +446,7 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                                                 <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-1">{f.name} • {f.email}</p>
                                             </div>
                                         </div>
-                                        <p className="text-[10px] font-black text-slate-700 uppercase tracking-widest">{new Date(f.created_at + "Z").toLocaleDateString('en-IN')}</p>
+                                        <p className="text-[10px] font-black text-slate-700 uppercase tracking-widest">{formatDate(f.created_at)}</p>
                                     </div>
                                     <div className="bg-black/40 p-5 rounded-2xl text-sm text-slate-300 border border-white/5 leading-relaxed italic relative">
                                         "{f.message}"
@@ -544,7 +521,7 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                         </div>
                     </div>
                 )}
-            </GlassCard>
+            </section>
         </motion.div>
       </AnimatePresence>
 
@@ -558,7 +535,7 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                     exit={{ opacity: 0, scale: 0.9 }}
                     className="w-full max-w-5xl h-full max-h-[90vh] flex flex-col"
                 >
-                    <GlassCard className="relative flex flex-col p-0 border-blue-500/20 shadow-2xl h-full overflow-hidden">
+                    <section className="panel relative flex flex-col h-full overflow-hidden">
                         <div className="p-6 border-b border-white/5 flex items-center justify-between bg-white/[0.02] flex-shrink-0">
                             <div>
                                 <h3 className="text-xl font-bold text-white line-clamp-1">{selectedBlog.blog.title}</h3>
@@ -574,13 +551,13 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                             </div>
                         </div>
                         <div className="p-4 border-t border-white/5 bg-white/[0.02] flex justify-end gap-4 flex-shrink-0 text-white">
-                            {selectedBlog.blog.devto_url && <a href={selectedBlog.blog.devto_url} target="_blank" className="flex items-center gap-2 px-4 py-2 bg-black rounded-xl text-xs font-bold hover:bg-slate-900 border border-white/10">View on Dev.to <ExternalLink className="w-3 h-3" /></a>}
-                            {selectedBlog.blog.hashnode_url && <a href={selectedBlog.blog.hashnode_url} target="_blank" className="flex items-center gap-2 px-4 py-2 bg-[#2942FF] rounded-xl text-xs font-bold hover:bg-blue-700 border border-white/10">View on Hashnode <HashnodeIcon size="w-3 h-3" /></a>}
-                            {selectedBlog.blog.medium_url && <a href={selectedBlog.blog.medium_url} target="_blank" className="flex items-center gap-2 px-4 py-2 bg-black rounded-xl text-xs font-bold hover:bg-slate-900 border border-white/10">View on Medium <MediumIcon size="w-3 h-3" /></a>}
-                            {selectedBlog.blog.linkedin_url && <a href={selectedBlog.blog.linkedin_url} target="_blank" className="flex items-center gap-2 px-4 py-2 bg-[#0077B5] rounded-xl text-xs font-bold hover:bg-blue-700 border border-white/10">View on LinkedIn <Linkedin size="w-3 h-3" /></a>}
+                            {selectedBlog.blog.devto_url && <a href={selectedBlog.blog.devto_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-4 py-2 bg-black rounded-xl text-xs font-bold hover:bg-slate-900 border border-white/10"><PlatformLogo platform="devto" size={12} /> View on Dev.to <ExternalLink className="w-3 h-3" /></a>}
+                            {selectedBlog.blog.hashnode_url && <a href={selectedBlog.blog.hashnode_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-4 py-2 bg-white/10 rounded-xl text-xs font-bold hover:bg-blue-700 border border-white/10"><PlatformLogo platform="hashnode" size={12} /> View on Hashnode</a>}
+                            {selectedBlog.blog.medium_url && <a href={selectedBlog.blog.medium_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-4 py-2 bg-black rounded-xl text-xs font-bold hover:bg-slate-900 border border-white/10"><PlatformLogo platform="medium" size={12} /> View on Medium</a>}
+                            {selectedBlog.blog.linkedin_url && <a href={selectedBlog.blog.linkedin_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-4 py-2 bg-white/10 rounded-xl text-xs font-bold hover:bg-blue-700 border border-white/10"><PlatformLogo platform="linkedin" size={12} /> View on LinkedIn</a>}
                             <button onClick={() => setSelectedBlog(null)} className="px-6 py-2 bg-white/5 hover:bg-white/10 text-white text-xs font-bold rounded-xl border border-white/10 transition-all">Close Viewer</button>
                         </div>
-                    </GlassCard>
+                    </section>
                 </motion.div>
             </div>
         )}

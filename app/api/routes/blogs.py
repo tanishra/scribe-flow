@@ -118,6 +118,7 @@ async def get_history(
         {
             "job_id": blog.job_id,
             "status": blog.status,
+            "created_at": blog.created_at,
             "blog_title": blog.title or blog.topic,
             "download_url": blog.download_url,
             "images": (
