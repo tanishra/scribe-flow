@@ -120,7 +120,7 @@ not part of the portfolio release.
 
 ## Docker and compose
 
-- `docker build -t authograph:week17 .` succeeds.
+- `docker build -t authograph:release .` succeeds.
 - Standalone container smoke: `/healthz` `200`, `/readyz` ready with database,
   migration, and storage checks, and 34 `authograph_*` metric series exposed.
 - Compose stack: Postgres, Redis, one-shot migration, API, and worker healthy;

@@ -1,6 +1,6 @@
 <svg width="1600" height="480" viewBox="0 0 1600 480" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
   <title id="title">AuthoGraph — ideas, engineered into authority</title>
-  <desc id="desc">AuthoGraph cover: a geometric cat mark, the AuthoGraph wordmark, and an editorial issue card.</desc>
+  <desc id="desc">AuthoGraph cover: an editorial A monogram, the AuthoGraph wordmark, and an issue card.</desc>
   <defs>
     <radialGradient id="glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1120 210) rotate(90) scale(360 460)">
       <stop stop-color="#A8672C" stop-opacity=".06"/>
@@ -26,24 +26,20 @@
 
   <g transform="translate(78 92) scale(0.58)">
 
-  <g id="cat-mark">
+  <g id="editorial-mark">
     <circle cx="256" cy="256" r="236" fill="none" stroke="#151412" stroke-opacity=".16" stroke-width="1.5"/>
     <circle cx="256" cy="256" r="214" fill="none" stroke="#151412" stroke-opacity=".07"/>
     <circle cx="256" cy="256" r="196" fill="#FBF6EC" fill-opacity=".42"/>
-    <path d="M256 356C196 356 148 334 126 294C108 262 104 224 112 186L112 104L184 154C206 146 230 142 256 142C282 142 306 146 328 154L400 104L400 186C408 224 404 262 386 294C364 334 316 356 256 356Z"
+
+    <path fill-rule="evenodd" clip-rule="evenodd"
+      d="M256 112L142 364H196L216 314H296L316 364H370L256 112ZM256 196L228 286H284L256 196Z"
       fill="#FBF6EC" stroke="#151412" stroke-width="3.5" stroke-linejoin="round"/>
-    <path d="M130 140V184L168 160M382 140V184L344 160" fill="none" stroke="#151412" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>
-    <path d="M184 238Q202 220 220 238Q202 256 184 238Z" fill="#A8672C"/>
-    <path d="M292 238Q310 220 328 238Q310 256 292 238Z" fill="#A8672C"/>
-    <circle cx="202" cy="238" r="4" fill="#FBF6EC"/>
-    <circle cx="310" cy="238" r="4" fill="#FBF6EC"/>
-    <path d="M244 262H268L256 274Z" fill="#A8672C"/>
-    <path d="M256 274Q240 290 226 282M256 274Q272 290 286 282" fill="none" stroke="#151412" stroke-width="2.4" stroke-linecap="round" opacity=".72"/>
-    <path d="M160 268L104 258M160 284L100 284M352 268L408 258M352 284L412 284" stroke="#151412" stroke-width="2" stroke-linecap="round" opacity=".4"/>
-    <path d="M180 326Q256 350 332 326" fill="none" stroke="#151412" stroke-width="2.4" stroke-linecap="round" opacity=".6"/>
-    <circle cx="256" cy="350" r="12" fill="#A8672C"/>
-    <text x="256" y="354" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="13" font-weight="700" fill="#FBF6EC">A</text>
-    <circle cx="256" cy="196" r="3" fill="#A8672C"/>
+    <path d="M216 314H296" stroke="#A8672C" stroke-width="6" stroke-linecap="round"/>
+    <path d="M256 112V184" stroke="#151412" stroke-width="2" stroke-linecap="round" opacity=".45"/>
+    <circle cx="256" cy="110" r="7" fill="#A8672C"/>
+
+    <path d="M196 364H316" stroke="#151412" stroke-width="2" stroke-linecap="round" opacity=".18"/>
+    <path d="M154 342H358" stroke="#151412" stroke-width="1.5" stroke-linecap="round" opacity=".1"/>
     <circle cx="365" cy="150" r="4" fill="#A8672C"/>
     <circle cx="147" cy="150" r="3" fill="#A8672C" opacity=".7"/>
     <path d="M80 256H432" stroke="#151412" stroke-opacity=".06"/>

@@ -1,7 +1,6 @@
 # Feature flags
 
-Only flags that are actually read by the application are listed here. Stale
-Week-by-week plan entries are intentionally kept in `refactor.md` for history.
+Only flags that are actually read by the application are listed here.
 
 | Flag | Default | Purpose |
 |---|---|---|

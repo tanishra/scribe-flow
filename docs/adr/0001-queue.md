@@ -1,8 +1,7 @@
 # ADR 0001 — Use Redis + Arq for durable jobs
 
-- **Status:** Implemented (Weeks 6–7)
+- **Status:** Implemented
 - **Date:** 2026-12-13
-- **Week:** 0 (decision), Week 6 (implementation)
 
 ## Context
 
@@ -18,4 +17,4 @@ Arq was chosen over Celery because the application is already asyncio-first, and
 
 - Positive: durable jobs, retries, timeouts, dead-letter handling, independent worker scaling.
 - Negative: one more service (Redis) to operate and monitor.
-- Follow-up: add a reaper, heartbeat, graceful shutdown, and a dead-letter state in Week 6.
+- Follow-up: add a reaper, heartbeat, graceful shutdown, and a dead-letter state.

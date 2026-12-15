@@ -32,8 +32,8 @@ MERGE_FIELDS = (
     "google_id",
 )
 
-# These columns existed before the Week 5 vault migration. They are copied with
-# raw SQL so this pre-Week-1 script still works against the old schema without
+# These columns existed before the credential vault migration. They are copied
+# with raw SQL so this legacy script still works against the old schema without
 # the current ORM model exposing secret fields.
 LEGACY_CREDENTIAL_FIELDS = (
     "devto_api_key",

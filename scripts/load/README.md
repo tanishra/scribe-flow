@@ -35,7 +35,7 @@ LOAD_TOPIC="Load test article" \
 ```
 
 Repeat with `-u 50` and `-u 100`. Record p95, 95th-percentile job duration,
-failure rate, and queue depth in `docs/week16.md`.
+failure rate, and queue depth against the objectives in [`docs/slo.md`](../../docs/slo.md).
 
 Provider limits: each seeded user has a separate user ID, so per-user API rate
 limits do not serialize the test. LLM/provider limits still apply; watch the

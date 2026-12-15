@@ -2,7 +2,6 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-14
-- **Week:** 11
 
 ## Decision
 

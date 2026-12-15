@@ -1,8 +1,7 @@
 # ADR 0003 — Use short-lived sessions with refresh tokens
 
-- **Status:** Implemented (Week 5)
+- **Status:** Implemented
 - **Date:** 2026-12-13
-- **Week:** 0 (decision), Week 5 (implementation)
 
 ## Context
 

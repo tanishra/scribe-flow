@@ -1,4 +1,4 @@
-"""Cross-cutting OWASP-style security checks for Week 16."""
+"""Cross-cutting OWASP-style security checks for the release."""
 
 from uuid import uuid4
 

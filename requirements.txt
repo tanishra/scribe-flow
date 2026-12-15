@@ -3,7 +3,7 @@
 # requirements-dev.txt.
 #
 # Known advisories in the AI stack are tracked in docs/dependency-audit.md.
-# The audit becomes blocking in Week 4 and again before launch.
+# The audit is blocking in CI and again before launch.
 
 # Web / API
 fastapi==0.168.0

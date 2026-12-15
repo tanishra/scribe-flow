@@ -6,9 +6,9 @@ Run the read-only snapshot against the current database:
 python scripts/baseline_metrics.py
 ```
 
-Record the values here in Week 0, then update them at the end of every week.
+Record the baseline values here before implementation, then update them as the system evolves.
 
-| Metric | Baseline (Week 0) | Current | Target |
+| Metric | Baseline | Current | Target |
 |---|---:|---:|---:|
 | Users | ___ | ___ | — |
 | Blogs | ___ | ___ | — |
@@ -30,5 +30,5 @@ Record the values here in Week 0, then update them at the end of every week.
 ## Notes
 
 - The script reads counts and status distribution; it does not compute latency or cost.
-- Latency and cost come from logs and `usage_events` once Weeks 14–16 land.
+- Latency and cost come from logs and `usage_events` once observability is enabled.
 - Do not paste production credentials or raw connection strings into this file.

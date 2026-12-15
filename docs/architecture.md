@@ -6,9 +6,7 @@ FastAPI API surface, a separate durable worker role, and a React SPA, while
 preserving a strong boundary between domain logic, application workflows, ports,
 and external adapters.
 
-> The week-by-week implementation history lives in [`refactor.md`](../refactor.md).
-> The original security review is in [`Review.md`](../Review.md), and the final
-> security sign-off is in [`final-security-review.md`](final-security-review.md).
+> The final security sign-off is in [`final-security-review.md`](final-security-review.md).
 
 ## Runtime topology
 

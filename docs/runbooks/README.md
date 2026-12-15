@@ -12,4 +12,4 @@
 
 Every runbook must include symptoms, checks, actions, rollback, and an owner.
 Drill the database restore and the worker-kill scenario before launch. Record
-the drill date and result in `docs/week16.md`.
+the drill date and result in [`docs/verification.md`](../verification.md).

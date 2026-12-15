@@ -2,7 +2,6 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-13
-- **Week:** 0 (decision), Week 12 (implementation)
 
 ## Context
 
@@ -20,4 +19,4 @@ The content pipeline has known stages: route, research, plan, write sections in 
 
 - Positive: deterministic stages, testable prompts, bounded cost, replayable progress.
 - Negative: less adaptive than a fully autonomous agent.
-- Follow-up: add Postgres checkpointing, retries, timeouts, a prompt registry, and evals in Week 12.
+- Follow-up: add Postgres checkpointing, retries, timeouts, a prompt registry, and evals.

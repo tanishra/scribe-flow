@@ -13,18 +13,18 @@
   </p>
   <p>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-2f2f2b?style=flat-square" alt="MIT license"></a>
-    <img src="https://img.shields.io/badge/python-3.11%2B-2f2f2b?style=flat-square" alt="Python 3.11 or newer">
-    <img src="https://img.shields.io/badge/react-18-2f2f2b?style=flat-square" alt="React 18">
-    <img src="https://img.shields.io/badge/FastAPI-production-2f2f2b?style=flat-square" alt="FastAPI">
-    <img src="https://img.shields.io/badge/tests-308-2f2f2b?style=flat-square" alt="308 backend tests">
-    <img src="https://img.shields.io/badge/evals-30%2F30-2f2f2b?style=flat-square" alt="30 of 30 eval cases passing">
+    <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.11%2B-2f2f2b?style=flat-square" alt="Python 3.11 or newer"></a>
+    <a href="https://react.dev/"><img src="https://img.shields.io/badge/react-18-2f2f2b?style=flat-square" alt="React 18"></a>
+    <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-production-2f2f2b?style=flat-square" alt="FastAPI"></a>
+    <a href="docs/verification.md"><img src="https://img.shields.io/badge/tests-308-2f2f2b?style=flat-square" alt="308 backend tests"></a>
+    <a href="docs/verification.md"><img src="https://img.shields.io/badge/evals-30%2F30-2f2f2b?style=flat-square" alt="30 of 30 eval cases passing"></a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/PostgreSQL-2f2f2b?style=flat-square" alt="PostgreSQL">
-    <img src="https://img.shields.io/badge/Redis-2f2f2b?style=flat-square" alt="Redis">
-    <img src="https://img.shields.io/badge/Docker-2f2f2b?style=flat-square" alt="Docker">
-    <img src="https://img.shields.io/badge/LangGraph-2f2f2b?style=flat-square" alt="LangGraph">
-    <img src="https://img.shields.io/badge/TypeScript-2f2f2b?style=flat-square" alt="TypeScript">
+    <a href="https://www.postgresql.org/"><img src="https://img.shields.io/badge/PostgreSQL-2f2f2b?style=flat-square" alt="PostgreSQL"></a>
+    <a href="https://redis.io/"><img src="https://img.shields.io/badge/Redis-2f2f2b?style=flat-square" alt="Redis"></a>
+    <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-2f2f2b?style=flat-square" alt="Docker"></a>
+    <a href="https://langchain-ai.github.io/langgraph/"><img src="https://img.shields.io/badge/LangGraph-2f2f2b?style=flat-square" alt="LangGraph"></a>
+    <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-2f2f2b?style=flat-square" alt="TypeScript"></a>
   </p>
 </div>
 
@@ -36,7 +36,7 @@ AuthoGraph is a self-hosted editorial pipeline for people who care what happens 
 
 It is built like a product, not a prompt: database-backed jobs, resumable progress, an append-only credit ledger, encrypted integration credentials, explicit sharing, quality gates, and a studio where every layer stays attached to the article.
 
-<p align="center"><em>The cat is the editor-in-residence: quiet, observant, and allergic to unsupported claims.</em></p>
+<p align="center"><em>The mark is an editorial A: a spine, a crossbar, and one idea at the apex.</em></p>
 
 > **Project status:** this repository is a self-hosted source release. There is no hosted demo at the moment. The banner in the app reflects that until deployment is complete.
 
@@ -264,16 +264,6 @@ Before exposing the studio publicly:
 Contributions are welcome. Open an issue with a reproduction, use case or proposal first, then fork the repository, create a feature branch, add tests and run the quality gates before opening a pull request.
 
 The most useful contributions are small, verifiable and accompanied by a clear before/after story.
-
-## Maintainer
-
-<p align="center">
-  <a href="https://github.com/tanishra">
-    <img src="https://github.com/tanishra.png?size=120" width="84" height="84" alt="Tanish Rajput">
-  </a>
-  <br>
-  <strong>Tanish Rajput</strong>
-</p>
 
 ## License
 

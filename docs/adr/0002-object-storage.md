@@ -1,8 +1,7 @@
 # ADR 0002 — Use S3-compatible object storage for generated content
 
-- **Status:** Implemented (Week 9)
+- **Status:** Implemented
 - **Date:** 2026-12-13
-- **Week:** 0 (decision), Week 9 (implementation)
 
 ## Context
 

@@ -3,10 +3,10 @@
 ## Current status
 
 `pip-audit -r requirements.txt` reports **no known vulnerabilities** after the
-Week 16 upgrades. CI now runs it as a blocking step. `npm audit --omit=dev
+release upgrades. CI now runs it as a blocking step. `npm audit --omit=dev
 --audit-level=high` is also blocking for production frontend dependencies.
 
-## Week 16 upgrades
+## Release upgrades
 
 | Package | Before | After |
 |---|---:|---:|

@@ -2,7 +2,6 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-13
-- **Week:** 0 (decision), Week 16 (implementation)
 
 ## Context
 

@@ -1,7 +1,7 @@
 """Print a baseline snapshot of the current database.
 
-This is intentionally read-only. Use it in Week 0 and at the end of each week
-to see whether the refactor is improving reliability.
+This is intentionally read-only. Use it before implementation and after major
+changes to see whether the system is improving reliability.
 
 Usage:
     python scripts/baseline_metrics.py

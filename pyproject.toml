@@ -6,7 +6,7 @@ exclude = ["archive", "frontend-react", "outputs", ".venv"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "B"]
 # FastAPI uses Depends() in defaults (B008). Legacy one-line statements are
-# tolerated until the module split in Weeks 10-11.
+# tolerated until the module split.
 ignore = ["E501", "B008", "E701"]
 
 [tool.ruff.lint.per-file-ignores]

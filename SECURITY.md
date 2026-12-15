@@ -11,8 +11,8 @@ Include the affected endpoint, reproduction steps, and impact.
 - Google sign-in verifies the ID token signature, issuer, audience, and
   `email_verified` claim.
 - Email sign-in uses a short-lived one-time code.
-- Access tokens are signed JWTs; they are being shortened and moved to
-  refreshable sessions in Week 5.
+- Access tokens are short-lived signed JWTs; refresh tokens rotate in httpOnly
+  cookies and sessions are server-side revocable.
 - Integration credentials are encrypted at rest and are never returned by the
   API. The browser only receives `connected`, `masked_hint`, and
   `last_updated`.
@@ -27,5 +27,4 @@ Include the affected endpoint, reproduction steps, and impact.
 
 ## Current hardening plan
 
-The week-by-week remediation plan lives in [`refactor.md`](refactor.md), and the
-finding tracker is in [`docs/security-findings.md`](docs/security-findings.md).
+The finding tracker is in [`docs/security-findings.md`](docs/security-findings.md).
