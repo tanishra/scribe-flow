@@ -1,0 +1,76 @@
+<svg width="1600" height="480" viewBox="0 0 1600 480" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
+  <title id="title">AuthoGraph — ideas, engineered into authority</title>
+  <desc id="desc">AuthoGraph cover: a geometric cat mark, the AuthoGraph wordmark, and an editorial issue card.</desc>
+  <defs>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1120 210) rotate(90) scale(360 460)">
+      <stop stop-color="#ECE6DA" stop-opacity=".07"/>
+      <stop offset="1" stop-color="#ECE6DA" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="80" height="80" patternUnits="userSpaceOnUse">
+      <path d="M80 0H0V80" fill="none" stroke="#ECE6DA" stroke-opacity=".05"/>
+    </pattern>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#080807" stop-opacity="0"/>
+      <stop offset=".45" stop-color="#080807" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#080807" stop-opacity=".9"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1600" height="480" fill="#080807"/>
+  <rect width="1600" height="480" fill="url(#grid)"/>
+  <rect width="1600" height="480" fill="url(#glow)"/>
+  <circle cx="1268" cy="238" r="292" stroke="#ECE6DA" stroke-opacity=".08"/>
+  <circle cx="1268" cy="238" r="370" stroke="#ECE6DA" stroke-opacity=".045"/>
+  <circle cx="1268" cy="238" r="448" stroke="#ECE6DA" stroke-opacity=".025"/>
+  <rect y="430" width="1600" height="50" fill="url(#fade)"/>
+
+  <g transform="translate(78 92) scale(0.58)">
+
+  <g id="cat-mark">
+    <circle cx="256" cy="256" r="236" fill="none" stroke="#ECE6DA" stroke-opacity=".16" stroke-width="1.5"/>
+    <circle cx="256" cy="256" r="214" fill="none" stroke="#ECE6DA" stroke-opacity=".07"/>
+    <circle cx="256" cy="256" r="196" fill="#111110" fill-opacity=".42"/>
+    <path d="M256 356C196 356 148 334 126 294C108 262 104 224 112 186L112 104L184 154C206 146 230 142 256 142C282 142 306 146 328 154L400 104L400 186C408 224 404 262 386 294C364 334 316 356 256 356Z"
+      fill="#111110" stroke="#ECE6DA" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M130 140V184L168 160M382 140V184L344 160" fill="none" stroke="#ECE6DA" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>
+    <path d="M184 238Q202 220 220 238Q202 256 184 238Z" fill="#D8B98A"/>
+    <path d="M292 238Q310 220 328 238Q310 256 292 238Z" fill="#D8B98A"/>
+    <circle cx="202" cy="238" r="4" fill="#111110"/>
+    <circle cx="310" cy="238" r="4" fill="#111110"/>
+    <path d="M244 262H268L256 274Z" fill="#D8B98A"/>
+    <path d="M256 274Q240 290 226 282M256 274Q272 290 286 282" fill="none" stroke="#ECE6DA" stroke-width="2.4" stroke-linecap="round" opacity=".72"/>
+    <path d="M160 268L104 258M160 284L100 284M352 268L408 258M352 284L412 284" stroke="#ECE6DA" stroke-width="2" stroke-linecap="round" opacity=".4"/>
+    <path d="M180 326Q256 350 332 326" fill="none" stroke="#ECE6DA" stroke-width="2.4" stroke-linecap="round" opacity=".6"/>
+    <circle cx="256" cy="350" r="12" fill="#D8B98A"/>
+    <text x="256" y="354" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="13" font-weight="700" fill="#111110">A</text>
+    <circle cx="256" cy="196" r="3" fill="#D8B98A"/>
+    <circle cx="365" cy="150" r="4" fill="#D8B98A"/>
+    <circle cx="147" cy="150" r="3" fill="#D8B98A" opacity=".7"/>
+    <path d="M80 256H432" stroke="#ECE6DA" stroke-opacity=".06"/>
+    <path d="M256 80V432" stroke="#ECE6DA" stroke-opacity=".06"/>
+  </g>
+  </g>
+
+  <text x="430" y="252" font-family="Georgia, 'Times New Roman', serif" font-size="126" font-weight="500" letter-spacing="-5" fill="#ECE6DA">Autho<tspan font-style="italic">Graph</tspan></text>
+  <text x="434" y="306" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="15" letter-spacing="5.4" fill="#948D82">IDEAS, ENGINEERED INTO AUTHORITY.</text>
+  <text x="434" y="346" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12" letter-spacing=".4" fill="#948D82">A production-grade editorial pipeline for people</text>
+  <text x="434" y="368" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="12" letter-spacing=".4" fill="#948D82">who care what happens after the first draft.</text>
+
+  <g transform="translate(1228 88)">
+    <rect width="292" height="304" rx="18" fill="#0E0E0D" stroke="#ECE6DA" stroke-opacity=".18"/>
+    <text x="24" y="38" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="9" letter-spacing="2.4" fill="#948D82">ISSUE / 001</text>
+    <line x1="24" y1="56" x2="268" y2="56" stroke="#ECE6DA" stroke-opacity=".14"/>
+    <text x="24" y="112" font-family="Georgia, 'Times New Roman', serif" font-size="34" fill="#ECE6DA">One idea.</text>
+    <text x="24" y="150" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-style="italic" fill="#ECE6DA">Every layer</text>
+    <text x="24" y="188" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-style="italic" fill="#ECE6DA">visible.</text>
+    <line x1="24" y1="218" x2="268" y2="218" stroke="#ECE6DA" stroke-opacity=".14"/>
+    <text x="24" y="244" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="8.5" letter-spacing="1.2" fill="#948D82">PLAN / EVIDENCE / QUALITY</text>
+    <text x="24" y="264" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="8.5" letter-spacing="1.2" fill="#948D82">OUTBOX / FOUR DESTINATIONS</text>
+    <circle cx="260" cy="286" r="5" fill="#D8B98A"/>
+    <circle cx="246" cy="286" r="2" fill="#ECE6DA" fill-opacity=".3"/>
+  </g>
+
+  <text x="1520" y="52" text-anchor="end" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="10" letter-spacing="3.2" fill="#948D82">OPEN SOURCE / MIT</text>
+  <text x="78" y="454" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#948D82">github.com/tanishra/scribe-flow</text>
+  <text x="1520" y="454" text-anchor="end" font-family="'SFMono-Regular', Menlo, Consolas, monospace" font-size="9" letter-spacing="2.6" fill="#948D82">RESEARCHED · EDITED · MEASURED · PUBLISHED</text>
+</svg>
