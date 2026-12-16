@@ -267,7 +267,7 @@ The most useful contributions are small, verifiable and accompanied by a clear b
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — [LICENSE](LICENSE).
 
 If AuthoGraph saves you a rewrite, star the repository or open an issue with the workflow you want next.
 
