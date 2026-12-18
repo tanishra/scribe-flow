@@ -271,4 +271,3 @@ MIT — [LICENSE](LICENSE).
 
 If AuthoGraph saves you a rewrite, star the repository or open an issue with the workflow you want next.
 
-<p align="center"><em>Ideas, engineered into authority.</em></p>
