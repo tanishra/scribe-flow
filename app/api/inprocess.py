@@ -114,7 +114,8 @@ async def generate_blog_task_streaming(
                     output,
                     commit=False,
                 )
-                if blog and blog.status == "completed":
+                completed = bool(blog and blog.status == "completed")
+                if completed:
                     credits.capture(
                         session,
                         blog.user_id,
@@ -122,7 +123,9 @@ async def generate_blog_task_streaming(
                         commit=False,
                     )
                 session.commit()
-            if blog and blog.status == "completed":
+            # The session is closed here, so use the value captured before
+            # commit instead of touching the expired ORM instance.
+            if completed:
                 await publish_job_event(
                     job_id,
                     "job_completed",
