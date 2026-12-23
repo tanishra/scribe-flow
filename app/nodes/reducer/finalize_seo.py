@@ -14,8 +14,8 @@ from ...schemas.node_io import FinalizeInput, FinalizeOutput
 from ...services import storage_service
 from ...services.logging_service import logger
 from ...services.quality_service import build_article_schema
-from ...utils.markdown import normalize_markdown
 from ...settings import Settings, get_settings
+from ...utils.markdown import normalize_markdown
 
 
 class FinalizeSeo:

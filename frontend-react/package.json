@@ -43,6 +43,7 @@
     "vite": "^5.1.0"
   },
   "overrides": {
-    "postcss-selector-parser": "^6.1.6"
+    "postcss-selector-parser": "^6.1.6",
+    "katex": "^0.19.1"
   }
 }

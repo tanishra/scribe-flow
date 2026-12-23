@@ -6,6 +6,7 @@ from sqlmodel import select
 from app.api import inprocess
 from app.database import get_session
 from app.schemas.db_models import Blog, User
+from app.services.credit_service import credit_service
 from app.services.generation_service import GenerationOutput
 
 
@@ -18,6 +19,7 @@ async def test_inprocess_completion_survives_session_close(monkeypatch) -> None:
         session.commit()
         session.refresh(user)
         user_id = user.id or 0
+        credit_service.ensure_account(session, user_id, commit=True)
         blog = Blog(
             job_id=f"inprocess-job-{suffix}",
             user_id=user_id,
