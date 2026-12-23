@@ -38,7 +38,7 @@ verification/replay → reconciliation.
 | `python evals/run_eval.py --fake --check` | 30/30 golden-set cases pass |
 | `bandit -q -c pyproject.toml -r app workers scripts` | Exit 0, no findings |
 | `gitleaks dir . --config .gitleaks.toml` | No leaks found |
-| `pip-audit -r requirements.txt` | No known vulnerabilities |
+| `pip-audit -r requirements.txt` | Passes with CVE-2026-137940 time-boxed (Pillow 13.0.0; no fixed release yet) |
 | `npm run build` (frontend) | Pass |
 | `npm audit --omit=dev --audit-level=high` | Pass for high severity; low/moderate dev advisories remain |
 | `promtool test rules infra/prometheus/tests.yml` | 3 simulated alert scenarios pass |

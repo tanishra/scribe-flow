@@ -49,6 +49,7 @@ httpx==0.28.1
 razorpay==2.0.0
 Markdown==3.10.2
 nh3==0.3.8
+# Latest release; CVE-2026-137940 has no fixed PyPI version yet (time-boxed ignore in CI).
 Pillow==13.0.0
 redis==5.3.1
 slowapi==0.1.9

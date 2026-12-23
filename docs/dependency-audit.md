@@ -2,9 +2,14 @@
 
 ## Current status
 
-`pip-audit -r requirements.txt` reports **no known vulnerabilities** after the
-release upgrades. CI now runs it as a blocking step. `npm audit --omit=dev
---audit-level=high` is also blocking for production frontend dependencies.
+`pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940` passes. CI and
+`make audit` run it as a blocking step. `npm audit --omit=dev
+--audit-level=high` is also blocking for production frontend dependencies and
+currently reports 0 vulnerabilities.
+
+**Accepted advisory:** `CVE-2026-137940` affects Pillow 13.0.0 (the latest PyPI
+release) and has no fixed version yet. The advisory is explicitly ignored until
+Pillow publishes a patch; remove the `--ignore-vuln` flag as soon as one exists.
 
 ## Release upgrades
 

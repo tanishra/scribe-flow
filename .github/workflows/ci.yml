@@ -93,7 +93,8 @@ jobs:
         run: pytest -q
 
       - name: Dependency audit
-        run: pip-audit -r requirements.txt
+        # CVE-2026-137940 has no fixed Pillow release yet; remove the ignore once patched.
+        run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
 
   frontend:
     runs-on: ubuntu-latest

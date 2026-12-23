@@ -71,7 +71,7 @@ health:
 	curl -fsS http://localhost:8000/healthz
 
 audit:
-	pip-audit -r requirements.txt
+	pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
 
 sast:
 	bandit -q -c pyproject.toml -r app workers scripts

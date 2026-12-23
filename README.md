@@ -212,7 +212,7 @@ The full module map, dependency rules, sequences and data model live in [`docs/a
 |---|---|
 | Backend tests (unit, integration, security, chaos, E2E) | **308 tests**, Python 3.11 and 3.13 |
 | Offline evals | **30/30** golden-set cases + regression gates |
-| Production dependency audit | **0 high / 0 critical**; low-severity KaTeX advisories remain |
+| Production dependency audit | Frontend production audit **0 vulnerabilities**; one time-boxed Pillow advisory ignored until a patched release |
 | Secrets / SAST | Gitleaks 0 findings; Bandit 0 issues |
 | Architecture | 4 import-linter contracts kept |
 | Migrations | SQLite + PostgreSQL `alembic upgrade head` / `check` clean |

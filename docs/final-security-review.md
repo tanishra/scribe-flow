@@ -50,4 +50,4 @@ pytest -q tests/integration/test_upload.py tests/integration/test_support.py
 - Rate limits default to in-memory storage when `REDIS_URL` is absent; the
   production path uses Redis.
 - The service was not subjected to an external penetration test or bug bounty.
-- The current dependency audit passes (`pip-audit`: no known vulnerabilities).
+- The current dependency audit passes with one time-boxed exception: CVE-2026-137940 in Pillow 13.0.0 has no fixed release yet and is explicitly ignored in CI until upstream patches it.
