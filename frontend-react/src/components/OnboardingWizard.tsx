@@ -50,7 +50,7 @@ export function OnboardingWizard({ onComplete }: { onComplete?: () => void }) {
 
   return (
     <div className="onboarding-page">
-      <div className="onboarding-top"><span className="mono">AuthoGraph / First issue</span><span className="mono">Step {currentStep + 1} / {steps.length}</span></div>
+      <div className="onboarding-top"><span className="mono">AuthoGraph / First article</span><span className="mono">Step {currentStep + 1} / {steps.length}</span></div>
       <div className="onboarding-card" style={{ position: 'relative' }}>
         <div className="onboarding-progress"><i style={{ width: `${((currentStep + 1) / steps.length) * 100}%` }} /></div>
         {loading && <div className="onboarding-loading"><div style={{ textAlign: 'center' }}><Loader2 size={26} className="animate-spin" style={{ margin: '0 auto 12px' }} /><p className="mono">Setting up your studio…</p></div></div>}

@@ -154,7 +154,7 @@ export function ProfilePage({ onBack }: { onBack: () => void }) {
 
               <div className="integration-card" style={{ marginBottom: 0 }}>
                 <div className="integration-head"><div className="integration-title"><span className="integration-mark"><PlatformLogo platform="medium" size={16} /></span><div><h4>Medium</h4><p>Official import flow</p></div></div><span className="status-pill"><i />URL import</span></div>
-                <p className="helper-text">Medium restricts new API integrations. Create a public share link from any issue, then use Medium's official Import Story tool. No credentials are required.</p>
+                <p className="helper-text">Medium restricts new API integrations. Create a public share link from any article, then use Medium's official Import Story tool. No credentials are required.</p>
               </div>
             </div>
 

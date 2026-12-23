@@ -580,108 +580,99 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
   const firstName = user?.full_name?.split(' ')[0] || 'Creator';
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const today = new Intl.DateTimeFormat('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date()).toUpperCase();
   const tabLabels: Record<string, string> = { preview: 'Preview', plan: 'Plan', evidence: 'Evidence', images: 'Images', seo: 'SEO', publish: 'Publish', linkedin: 'LinkedIn' };
   const tabs = ['preview', 'plan', 'evidence', 'images', 'seo', 'publish', 'linkedin'] as const;
 
   if (!jobId) {
+    const suggestions = [
+      'The economics of durable AI workflows',
+      'How to evaluate a content pipeline',
+      'Designing calm observability',
+    ];
+    const destinations = [
+      { key: 'devto', name: 'Dev.to', connected: Boolean(user?.integrations?.devto?.connected) },
+      { key: 'hashnode', name: 'Hashnode', connected: Boolean(user?.integrations?.hashnode?.connected) },
+      { key: 'medium', name: 'Medium', connected: false },
+      { key: 'linkedin', name: 'LinkedIn', connected: Boolean(user?.integrations?.linkedin?.connected) },
+    ] as const;
+
     return (
-      <div>
-        <header className="studio-page-head">
-          <div>
-            <div className="mono studio-eyebrow">{today} / Studio overview</div>
-            <h1 className="studio-title">{greeting},<br /><span className="dim">{firstName}.</span></h1>
-          </div>
-          <p><strong>{user?.credits_left ?? 0} credits</strong> available. Start with one idea; the production spine takes care of the rest.</p>
+      <div className="overview-page">
+        <header className="overview-hero">
+          <h1 className="overview-greeting">{greeting},<br /><span>{firstName}.</span></h1>
+          <p className="overview-sub">Start with a topic. AuthoGraph plans, researches, writes and edits the rest.</p>
         </header>
 
-        <div className="studio-grid">
-          <div className="studio-stack">
-            <section className="panel prompt-card">
-              <div className="panel-head"><span className="mono">New article / Draft</span><span className="mono">Credit cost 01</span></div>
-              <div className="panel-body">
-                <h2 className="panel-title">What will you publish today?</h2>
-                <p className="panel-copy">A topic, a tone, and the full editorial pipeline.</p>
-                <div className="prompt-field">
-                  <textarea value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="e.g. Designing an idempotent publishing outbox for multi-platform content…" aria-label="Article topic" />
-                  <div className="prompt-controls">
-                    <div className="prompt-controls-left">
-                      <select className="control-select" value={tone} onChange={(event) => setTone(event.target.value)} aria-label="Writing tone">
-                        {TONES.map((option) => <option key={option} value={option}>{option}</option>)}
-                      </select>
-                      <span className="chip is-active"><Globe size={11} /> Deep research</span>
-                      <span className="chip">SEO on</span>
-                    </div>
-                    <button className="btn btn-solid" type="button" onClick={startGeneration} disabled={!topic.trim() || isStarting}>
-                      {isStarting ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {isStarting ? 'Starting…' : 'Generate article'} <span className="orb">↗</span>
-                    </button>
-                  </div>
-                </div>
-                <div className="prompt-suggestions">
-                  {['The economics of durable AI workflows', 'How to evaluate a content pipeline', 'Designing calm observability'].map((suggestion) => <button key={suggestion} type="button" onClick={() => setTopic(suggestion)}>{suggestion}</button>)}
-                </div>
-                {error && <div className="auth-error" style={{ marginTop: 14 }}><AlertCircle size={14} style={{ display: 'inline', marginRight: 6 }} />{error}</div>}
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 18, flexWrap: 'wrap' }}>
-                  <span className="mono" style={{ color: 'var(--muted)', marginRight: 3 }}>Destinations</span>
-                  {([['devto', 'Dev.to'], ['hashnode', 'Hashnode'], ['medium', 'Medium'], ['linkedin', 'LinkedIn']] as const).map(([key, name]) => <span className="chip" key={name}><PlatformLogo platform={key} size={11} /> {name}</span>)}
-                </div>
-              </div>
-            </section>
-
-            <section className="panel">
-              <div className="panel-head"><span className="mono">Pipeline / ready</span><span className="mono">Durable jobs</span></div>
-              <div className="pipeline">
-                <div className="pipeline-step is-active"><span className="mono">01 / Ready</span><strong>Plan</strong></div>
-                <div className="pipeline-step"><span className="mono">02 / Queue</span><strong>Research</strong></div>
-                <div className="pipeline-step"><span className="mono">03 / Queue</span><strong>Write</strong></div>
-                <div className="pipeline-step"><span className="mono">04 / Queue</span><strong>Edit</strong></div>
-                <div className="pipeline-step"><span className="mono">05 / Queue</span><strong>Publish</strong></div>
-              </div>
-            </section>
-
-            <section className="panel">
-              <div className="panel-head"><span className="mono">Recent stories</span><span className="mono">Archive / {recentJobs.length.toString().padStart(2, '0')}</span></div>
-              {recentJobs.length > 0 ? recentJobs.map((story, index) => (
-                <button type="button" className="story-row" key={story.job_id} onClick={() => navigate(`/studio/jobs/${story.job_id}`)} style={{ width: '100%', textAlign: 'left' }}>
-                  <span className="story-num">{String(index + 1).padStart(2, '0')}</span>
-                  <div><h3>{story.blog_title}</h3><p>Completed · {formatDate(story.created_at) || `ID ${story.job_id.slice(0, 8)}`}</p></div>
-                  <span className="story-score">↗</span>
-                </button>
-              )) : <div className="empty-state" style={{ padding: '36px 20px' }}><FileText size={22} /><p>Your completed issues will appear here.</p></div>}
-            </section>
+        <section className="composer" aria-label="Start a new article">
+          <textarea
+            value={topic}
+            onChange={(event) => setTopic(event.target.value)}
+            placeholder="What do you want to write about?"
+            aria-label="Article topic"
+          />
+          <div className="composer-bar">
+            <div className="composer-tools">
+              <select className="control-select" value={tone} onChange={(event) => setTone(event.target.value)} aria-label="Writing tone">
+                {TONES.map((option) => <option key={option} value={option}>{option}</option>)}
+              </select>
+              <span className="chip is-active"><Globe size={11} /> Deep research</span>
+              <span className="chip">SEO on</span>
+            </div>
+            <button className="btn btn-solid composer-send" type="button" onClick={startGeneration} disabled={!topic.trim() || isStarting}>
+              {isStarting ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+              {isStarting ? 'Starting…' : 'Generate article'}
+              <span className="orb">↗</span>
+            </button>
           </div>
+        </section>
 
-          <aside className="studio-stack">
-            <section className="panel credit-card">
-              <div className="mono">Ledger balance</div>
-              <div className="credit-number">{user?.credits_left ?? 0}<small>credits available · 1 held for active job</small></div>
-              <div className="credit-rule" />
-              <div className="credit-row"><span>Available</span><span>Server-authoritative</span></div>
-            </section>
+        <div className="composer-meta">
+          <span>1 credit per article</span>
+          <span>{user?.credits_left ?? 0} credits available</span>
+        </div>
 
-            <section className="panel">
-              <div className="panel-head"><span className="mono">Publishing outbox</span><span className="mono">Durable</span></div>
-              <div className="queue-list">
-                <div className="queue-row"><div><strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><PlatformLogo platform="devto" size={12} />Dev.to</strong><span>{user?.integrations?.devto?.connected ? 'Connected' : 'Setup needed'}</span></div><span className="mono">{user?.integrations?.devto?.connected ? 'Direct' : '—'}</span></div>
-                <div className="queue-row"><div><strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><PlatformLogo platform="hashnode" size={12} />Hashnode</strong><span>{user?.integrations?.hashnode?.connected ? 'Connected' : 'Setup needed'}</span></div><span className="mono">{user?.integrations?.hashnode?.connected ? 'Direct' : '—'}</span></div>
-                <div className="queue-row"><div><strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><PlatformLogo platform="medium" size={12} />Medium</strong><span>Official import flow</span></div><span className="mono">Import</span></div>
-                <div className="queue-row"><div><strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><PlatformLogo platform="linkedin" size={12} />LinkedIn</strong><span>{user?.integrations?.linkedin?.connected ? 'Connected' : 'Setup needed'}</span></div><span className="mono">{user?.integrations?.linkedin?.connected ? 'Direct' : '—'}</span></div>
-              </div>
-              <div style={{ padding: '0 18px 16px' }}><button type="button" className="btn btn-sm btn-block" onClick={() => navigate('/studio/publishing')}>Open publishing hub <span className="orb">↗</span></button></div>
-            </section>
+        {error && <div className="auth-error" style={{ marginTop: 16 }}><AlertCircle size={14} style={{ display: 'inline', marginRight: 6 }} />{error}</div>}
 
-            <section className="panel">
-              <div className="panel-head"><span className="mono">System health</span><span className="mono">Ready</span></div>
-              <div className="health-grid">
-                <div className="health-cell"><div className="mono">API</div><strong style={{ fontSize: 16 }}>Ready</strong></div>
-                <div className="health-cell"><div className="mono">Queue</div><strong style={{ fontSize: 16 }}>Durable</strong></div>
-                <div className="health-cell"><div className="mono">Outbox</div><strong style={{ fontSize: 16 }}>Idempotent</strong></div>
-                <div className="health-cell"><div className="mono">Trace</div><strong style={{ fontSize: 16 }}>End-to-end</strong></div>
-              </div>
-            </section>
+        <div className="overview-suggestions">
+          {suggestions.map((suggestion) => (
+            <button key={suggestion} type="button" onClick={() => setTopic(suggestion)}>{suggestion}</button>
+          ))}
+        </div>
 
-            <button type="button" className="btn btn-block" onClick={onNavigateToProfile}>Manage integrations <span className="orb">↗</span></button>
-          </aside>
+        <section className="overview-recent">
+          <div className="overview-recent-head">
+            <span className="mono">Recent articles</span>
+            <button type="button" className="overview-recent-link" onClick={() => navigate('/studio/history')}>View archive ↗</button>
+          </div>
+          {recentJobs.length > 0 ? (
+            <div className="overview-story-list">
+              {recentJobs.map((story) => (
+                <button type="button" className="overview-story" key={story.job_id} onClick={() => navigate(`/studio/jobs/${story.job_id}`)}>
+                  <div>
+                    <h3>{story.blog_title}</h3>
+                    <p>Completed · {formatDate(story.created_at) || `ID ${story.job_id.slice(0, 8)}`}</p>
+                  </div>
+                  <span className="overview-story-arrow">↗</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="overview-empty">Your finished articles will appear here.</div>
+          )}
+        </section>
+
+        <div className="overview-destinations">
+          {destinations.map((destination) => (
+            <button
+              type="button"
+              className={`overview-platform ${destination.connected ? 'is-connected' : ''}`}
+              key={destination.key}
+              onClick={() => navigate('/studio/publishing')}
+            >
+              <PlatformLogo platform={destination.key} size={14} /> {destination.name}
+            </button>
+          ))}
+          <button type="button" className="overview-manage" onClick={() => navigate('/studio/publishing')}>Manage ↗</button>
         </div>
       </div>
     );
@@ -692,7 +683,7 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
       <div>
         <header className="studio-page-head">
           <div><div className="mono studio-eyebrow">Studio / Live pipeline</div><h1 className="studio-title">Writing<br /><span className="dim">in progress.</span></h1></div>
-          <p>{topic || 'Your issue is moving through the pipeline.'} <br /><strong>Cancel is safe</strong> — the credit is refunded.</p>
+          <p>{topic || 'Your article is moving through the pipeline.'} <br /><strong>Cancel is safe</strong> — the credit is refunded.</p>
         </header>
         <div className="stream-grid">
           <section className="thoughts-log">
@@ -714,12 +705,12 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
   if (status?.status === 'failed') {
     return (
       <div>
-        <header className="studio-page-head"><div><div className="mono studio-eyebrow">Studio / Interrupted</div><h1 className="studio-title">The workflow<br /><span className="dim">stalled.</span></h1></div><p>The issue did not complete. Your credit has been handled by the backend; you can safely start again.</p></header>
+        <header className="studio-page-head"><div><div className="mono studio-eyebrow">Studio / Interrupted</div><h1 className="studio-title">The workflow<br /><span className="dim">stalled.</span></h1></div><p>The article did not complete. Your credit has been handled by the backend; you can safely start again.</p></header>
         <div className="panel" style={{ maxWidth: 680, padding: 34 }}>
           <div className="processing-orbit" style={{ marginBottom: 22 }}><i /></div>
           <h2 className="panel-title" style={{ marginTop: 0 }}>Nothing is silently lost.</h2>
           <p className="panel-copy">{status?.error || error || 'The generation failed to complete. The event log keeps the last durable state.'}</p>
-          <div style={{ display: 'flex', gap: 10, marginTop: 24 }}><button type="button" className="btn btn-solid" onClick={reset}><RefreshCw size={13} /> Start a new issue</button><button type="button" className="btn" onClick={() => navigate('/studio/history')}>Open archive</button></div>
+          <div style={{ display: 'flex', gap: 10, marginTop: 24 }}><button type="button" className="btn btn-solid" onClick={reset}><RefreshCw size={13} /> Start a new article</button><button type="button" className="btn" onClick={() => navigate('/studio/history')}>Open archive</button></div>
         </div>
       </div>
     );
@@ -730,7 +721,7 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
       <header className="studio-page-head">
         <div>
           <div className="mono studio-eyebrow">Studio / Workspace</div>
-          <h1 className="studio-title" style={{ maxWidth: 900 }}>{status?.blog_title || 'Your finished issue.'}</h1>
+          <h1 className="studio-title" style={{ maxWidth: 900 }}>{status?.blog_title || 'Your finished article.'}</h1>
           <div className="orientation-note" style={{ marginTop: 14 }}><CheckCircle size={13} /> Completed · {status?.tone || tone} tone · {editedContent.split(/\s+/).filter(Boolean).length.toLocaleString()} words</div>
         </div>
         <div className="workspace-actions">
@@ -745,7 +736,7 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
         <div className="workspace-tabs" role="tablist" aria-label="Article workspace">
           {tabs.map((tab) => <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className={`workspace-tab ${activeTab === tab ? 'is-active' : ''}`} onClick={() => { setActiveTab(tab); setIsEditing(false); }}>{tabLabels[tab]}</button>)}
         </div>
-        <span className="status-pill completed"><i />{status?.is_public ? 'Public share enabled' : 'Private issue'}</span>
+        <span className="status-pill completed"><i />{status?.is_public ? 'Public share enabled' : 'Private article'}</span>
       </div>
 
       {publishMessage && <div className={`toast ${publishMessage.type === 'error' ? 'error' : ''}`} style={{ position: 'relative', top: 'auto', left: 'auto', transform: 'none', marginBottom: 14, width: '100%', borderRadius: 14 }}>{publishMessage.type === 'success' ? <CheckCircle size={15} /> : <AlertCircle size={15} />}{publishMessage.text}</div>}
@@ -788,7 +779,7 @@ export function BlogGenerator({ initialJobId, onReset, onNavigateToProfile, onRe
           )}
 
           {activeTab === 'images' && (
-            <div><div className="mono" style={{ color: 'var(--muted)', marginBottom: 18 }}>Visual gallery</div>{status?.images?.length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 14 }}>{status.images.map((image: string, index: number) => <figure key={`${image}-${index}`} style={{ margin: 0, border: '1px solid var(--line)', borderRadius: 16, overflow: 'hidden', background: 'var(--bg)' }}><img src={`${apiUrl}${image}?t=${Date.now()}`} alt={`Generated visual ${index + 1}`} style={{ width: '100%', aspectRatio: '16 / 10', objectFit: 'cover' }} /></figure>)}</div> : <div className="empty-state"><ImageIcon size={24} /><p>No images were generated for this issue.</p></div>}</div>
+            <div><div className="mono" style={{ color: 'var(--muted)', marginBottom: 18 }}>Visual gallery</div>{status?.images?.length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 14 }}>{status.images.map((image: string, index: number) => <figure key={`${image}-${index}`} style={{ margin: 0, border: '1px solid var(--line)', borderRadius: 16, overflow: 'hidden', background: 'var(--bg)' }}><img src={`${apiUrl}${image}?t=${Date.now()}`} alt={`Generated visual ${index + 1}`} style={{ width: '100%', aspectRatio: '16 / 10', objectFit: 'cover' }} /></figure>)}</div> : <div className="empty-state"><ImageIcon size={24} /><p>No images were generated for this article.</p></div>}</div>
           )}
 
           {activeTab === 'seo' && (

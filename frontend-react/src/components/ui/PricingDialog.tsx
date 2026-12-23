@@ -7,7 +7,7 @@ export function PricingDialog({ open, onClose, onUpgrade }: { open: boolean; onC
     <div className="dialog-overlay" role="dialog" aria-modal="true" aria-labelledby="pricing-title" onMouseDown={(event) => { if (event.currentTarget === event.target) onClose(); }}>
       <div className="dialog-panel" style={{ width: 'min(980px,100%)' }}>
         <div className="dialog-head">
-          <div><div className="mono" style={{ color: 'var(--muted)' }}>Credits / Creator packs</div><h2 id="pricing-title" className="studio-title" style={{ fontSize: 'clamp(34px,4vw,52px)', marginTop: 8 }}>Power your next issue.</h2></div>
+          <div><div className="mono" style={{ color: 'var(--muted)' }}>Credits / Creator packs</div><h2 id="pricing-title" className="studio-title" style={{ fontSize: 'clamp(34px,4vw,52px)', marginTop: 8 }}>Power your next article.</h2></div>
           <button className="dialog-close" type="button" onClick={onClose} aria-label="Close pricing"><X size={17} /></button>
         </div>
         <div className="dialog-body">

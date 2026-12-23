@@ -124,7 +124,7 @@ export function SampleIssue() {
             <div className={`sample-panel ${active === 'quality' ? 'is-active' : ''}`} id="sample-panel-quality" role="tabpanel" aria-labelledby="sample-tab-quality" data-sample-panel="quality" hidden={active !== 'quality'}>
               <div className="quality-top">
                 <div className="quality-dial" style={{ '--score': 96 } as CSSProperties}><span>96</span><small>/100</small></div>
-                <div><div className="mono">QUALITY REPORT / ISSUE 04</div><h4>Editorial gates passed.</h4><p>Structure, evidence, originality and readability are all above the publish threshold. The report stays attached to the issue.</p></div>
+                <div><div className="mono">QUALITY REPORT / SAMPLE 04</div><h4>Editorial gates passed.</h4><p>Structure, evidence, originality and readability are all above the publish threshold. The report stays attached to the article.</p></div>
               </div>
               <div className="quality-grid">
                 {QUALITY.map((metric) => (
