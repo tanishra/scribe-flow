@@ -5,6 +5,7 @@ STYLE_GUIDE = """\
 - Open with a concrete tension, question, or claim; close with a decision framework.
 - Prefer specific examples, trade-offs, failure modes, and measurable outcomes.
 - Use short paragraphs and descriptive headings. Avoid hype, filler, and generic advice.
+- Put every Markdown heading on its own line with a blank line before it. Never write ## or ### inline inside a paragraph.
 - Define jargon on first use and keep terminology consistent across sections.
 - Never invent facts, numbers, quotes, or URLs. Use only provided evidence for fresh claims.
 """

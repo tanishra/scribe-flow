@@ -6,6 +6,7 @@ from ...ports.events import emit_event
 from ...schemas.models import State
 from ...schemas.node_io import MergeInput, MergeOutput
 from ...services.logging_service import logger
+from ...utils.markdown import normalize_markdown
 
 
 class MergeContent:
@@ -24,7 +25,7 @@ class MergeContent:
             for _, markdown in sorted(data.sections, key=lambda item: item[0])
         ]
         logger.info("Merging %s sections into final blog.", len(ordered_sections))
-        body = "\n\n".join(ordered_sections).strip()
+        body = normalize_markdown("\n\n".join(ordered_sections).strip())
         merged_md = f"# {data.plan.blog_title}\n\n{body}\n"
         await emit_event(
             "content_updated",

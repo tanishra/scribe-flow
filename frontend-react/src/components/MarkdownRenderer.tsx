@@ -20,7 +20,40 @@ function ProtectedImage({ src, alt, ...props }: any) {
   return <img src={transformImageUri(src)} alt={alt || ''} {...props} />;
 }
 
+
+function normalizeMarkdown(content: string): string {
+  const output: string[] = [];
+  let fence: string | null = null;
+  for (const line of content.split('\n')) {
+    const stripped = line.trimStart();
+    if (fence) {
+      output.push(line);
+      if (stripped.startsWith(fence)) fence = null;
+      continue;
+    }
+    const opening = stripped.match(/^(```+|~~~+)/);
+    if (opening) {
+      fence = opening[1];
+      output.push(line);
+      continue;
+    }
+    if (/^\s{0,3}#{1,6}\s/.test(line) || line.startsWith('    ') || line.startsWith('\t')) {
+      output.push(line);
+      continue;
+    }
+    const parts = line.split(/[ \t]+(?=#{2,6}[ \t]+)/);
+    if (parts.length > 1) {
+      output.push(parts[0].replace(/\s+$/, ''));
+      for (const part of parts.slice(1)) output.push('', part.trim());
+    } else {
+      output.push(line);
+    }
+  }
+  return output.join('\n');
+}
+
 export function MarkdownRenderer({ content }: MarkdownRendererProps) {
+  const normalized = normalizeMarkdown(content);
   return (
     <div className="markdown-container prose-editorial">
       <ReactMarkdown
@@ -65,7 +98,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
           td: (props) => <td {...props} />,
         }}
       >
-        {content}
+        {normalized}
       </ReactMarkdown>
     </div>
   );

@@ -14,6 +14,7 @@ from ...schemas.node_io import FinalizeInput, FinalizeOutput
 from ...services import storage_service
 from ...services.logging_service import logger
 from ...services.quality_service import build_article_schema
+from ...utils.markdown import normalize_markdown
 from ...settings import Settings, get_settings
 
 
@@ -50,7 +51,9 @@ class FinalizeSeo:
                 sections_map[last_id] += f"\n\n{replacement}"
 
         ordered_ids = sorted(sections_map.keys())
-        body = "\n\n".join(sections_map[index] for index in ordered_ids).strip()
+        body = normalize_markdown(
+            "\n\n".join(sections_map[index] for index in ordered_ids).strip()
+        )
         final_md = f"# {plan.blog_title}\n\n{body}\n"
 
         logger.info("Generating SEO metadata from the full article...")

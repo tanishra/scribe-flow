@@ -114,6 +114,7 @@ MARKDOWN & STYLE REQUIREMENTS
 ────────────────────────────────────
 
 - Start with: ## <Section Title>
+- Put every subheading on its own line with a blank line before it; never write ## or ### inline in a paragraph
 - Short, concise and readable paragraphs
 - Bullet lists where helpful
 - Fenced code blocks for code snippets
