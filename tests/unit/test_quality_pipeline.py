@@ -98,6 +98,7 @@ async def test_worker_prompt_has_context_and_style_guide() -> None:
 async def test_image_strategist_reads_final_content(monkeypatch) -> None:
     settings = get_settings()
     monkeypatch.setattr(settings, "enable_url_liveness_check", False)
+    monkeypatch.setattr(settings, "job_image_budget", 3)
     decision = ImageDecision(
         task_id=1,
         placeholder="[[IMAGE_1]]",

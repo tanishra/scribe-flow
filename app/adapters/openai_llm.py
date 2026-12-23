@@ -85,6 +85,7 @@ class OpenAILLM:
         usage = getattr(response, "usage_metadata", None) or {}
         if not isinstance(usage, dict):
             return
+        operation = current_llm_role()
         input_tokens = int(usage.get("input_tokens") or 0)
         output_tokens = int(usage.get("output_tokens") or 0)
         total_tokens = int(
@@ -94,11 +95,14 @@ class OpenAILLM:
             input_tokens / 1000 * self.settings.llm_input_cost_per_1k
             + output_tokens / 1000 * self.settings.llm_output_cost_per_1k
         )
-        charge(total_tokens, cost)
+        # Each graph role gets its own node budget bucket. Previously every
+        # call was charged to the shared default node "llm", which made the
+        # per-node limit behave like a much smaller job-wide limit.
+        charge(total_tokens, cost, node=operation)
         record_usage(
             provider="openai",
-            model=self.model_for_role(current_llm_role()),
-            operation=current_llm_role(),
+            model=self.model_for_role(operation),
+            operation=operation,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             estimated_cost_usd=cost,
@@ -114,7 +118,10 @@ class OpenAILLM:
         from langchain_openai import ChatOpenAI
 
         logger.debug("Initializing ChatOpenAI with model: %s", model)
-        self._instances[model] = ChatOpenAI(model=model, api_key=api_key)
+        client_kwargs: dict[str, Any] = {"model": model, "api_key": api_key}
+        if self.settings.openai_base_url:
+            client_kwargs["base_url"] = self.settings.openai_base_url
+        self._instances[model] = ChatOpenAI(**client_kwargs)
         return self._instances[model]
 
     async def ainvoke(self, messages: Sequence[Any]) -> LLMResponse:

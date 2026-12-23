@@ -1,12 +1,17 @@
+from types import SimpleNamespace
+
 import pytest
 
 from app.adapters.fallback_llm import FallbackLLM
+from app.adapters.openai_llm import OpenAILLM
 from app.domain.budgets import (
     BudgetExceeded,
     bind_budget,
     charge,
     reset_budget,
 )
+from app.domain.llm_roles import llm_role
+from app.settings import get_settings
 from app.schemas.models import RouterDecision
 from tests.fakes import FakeLLM
 
@@ -62,5 +67,32 @@ def test_budget_charges_are_bounded_per_node_and_per_job() -> None:
     try:
         with pytest.raises(BudgetExceeded):
             charge(6)
+    finally:
+        reset_budget(tokens)
+
+
+def test_llm_usage_is_bucketed_by_role() -> None:
+    llm = OpenAILLM(get_settings())
+    tokens = bind_budget(token_limit=1000, cost_limit_usd=10.0, node_token_limit=60)
+    try:
+        with llm_role("writer"):
+            llm._charge_usage(
+                SimpleNamespace(
+                    usage_metadata={"input_tokens": 40, "output_tokens": 10, "total_tokens": 50}
+                )
+            )
+        with llm_role("planner"):
+            llm._charge_usage(
+                SimpleNamespace(
+                    usage_metadata={"input_tokens": 40, "output_tokens": 10, "total_tokens": 50}
+                )
+            )
+        with llm_role("writer"):
+            with pytest.raises(BudgetExceeded):
+                llm._charge_usage(
+                    SimpleNamespace(
+                        usage_metadata={"input_tokens": 15, "output_tokens": 5, "total_tokens": 20}
+                    )
+                )
     finally:
         reset_budget(tokens)

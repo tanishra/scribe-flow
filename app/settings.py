@@ -88,6 +88,8 @@ class Settings(BaseSettings):
 
     # AI providers
     openai_api_key: str | None = None
+    # Optional OpenAI-compatible endpoint (e.g. Gemini's OpenAI compatibility layer).
+    openai_base_url: str | None = None
     openai_model: str = "gpt-4o-mini"
     openai_cheap_model: str = "gpt-4o-mini"
     openai_fallback_model: str = "gpt-4.1-mini"
@@ -279,7 +281,6 @@ class Settings(BaseSettings):
             "editor_max_repairs",
             "editor_word_tolerance",
             "url_check_timeout_seconds",
-            "job_image_budget",
             "originality_threshold",
             "publish_max_attempts",
             "publish_retry_base_seconds",
@@ -288,6 +289,8 @@ class Settings(BaseSettings):
         for name in positive_graph_settings:
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name.upper()} must be greater than zero")
+        if self.job_image_budget < 0:
+            raise ValueError("JOB_IMAGE_BUDGET must be zero or greater")
         if not 0 <= self.editor_word_tolerance <= 1:
             raise ValueError("EDITOR_WORD_TOLERANCE must be between 0 and 1")
         if not 0 <= self.citation_coverage_target <= 1:

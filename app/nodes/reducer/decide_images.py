@@ -31,6 +31,8 @@ class DecideImages:
         self.settings = settings or get_settings()
 
     async def __call__(self, state: State) -> dict:
+        if self.settings.job_image_budget <= 0:
+            return DecideImagesOutput().model_dump()
         logger.info("--- REDUCER: DECIDING IMAGES START (Optimized) ---")
         await emit_event(
             "stage_started",

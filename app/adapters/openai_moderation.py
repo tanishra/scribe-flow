@@ -14,6 +14,13 @@ class OpenAIModeration:
     async def check(self, text: str) -> ModerationResult:
         if not text.strip() or not self.settings.openai_api_key:
             return ModerationResult(flagged=False, provider="disabled")
+        if (
+            self.settings.openai_base_url
+            and "api.openai.com" not in self.settings.openai_base_url
+        ):
+            # The moderation endpoint is OpenAI-specific. Do not send the
+            # configured key to a different provider just to fail the call.
+            return ModerationResult(flagged=False, provider="disabled")
         try:
             from openai import AsyncOpenAI
 
