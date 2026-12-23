@@ -47,6 +47,12 @@ def _blog_is_cancelled(job_id: str) -> bool:
         return bool(blog and blog.status == "abandoned")
 
 
+def _blog_is_completed(job_id: str) -> bool:
+    with next(get_session()) as session:
+        blog = _get_blog(session, job_id)
+        return bool(blog and blog.status == "completed")
+
+
 def _cancel_in_process_job(job_id: str) -> None:
     with next(get_session()) as session:
         job = job_service.get_job(session, job_id)
@@ -161,6 +167,17 @@ async def generate_blog_task_streaming(
                 )
         except Exception as e:
             logger.error(f"Error in streaming job {job_id}: {str(e)}", exc_info=True)
+            if _blog_is_completed(job_id):
+                logger.warning(
+                    "Job %s errored after completion; keeping the completed result.",
+                    job_id,
+                )
+                await publish_job_event(
+                    job_id,
+                    "job_completed",
+                    {"status": "succeeded"},
+                )
+                return
             _fail_in_process_job(job_id, str(e))
             await publish_job_event(
                 job_id,
