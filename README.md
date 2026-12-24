@@ -48,7 +48,7 @@ It is built like a product, not a prompt: database-backed jobs, resumable progre
 <p align="center">
   <img src="docs/assets/readme-workspace.webp" alt="AuthoGraph workspace showing an article preview alongside plan, evidence, images, SEO and publishing tabs" width="100%">
 </p>
-<p align="center"><em>Every issue keeps its plan, evidence, images, SEO, quality report and publishing state attached.</em></p>
+<p align="center"><em>Every article keeps its plan, evidence, images, SEO, quality report and publishing state attached.</em></p>
 
 ## Start here
 
@@ -69,7 +69,7 @@ AuthoGraph turns one topic into a researched, structured, publication-ready arti
 - **Writes with continuity** — sequential writers receive the previous ending and the next goal, so sections build instead of repeating.
 - **Edits in code and by model** — duplication, bullet coverage, word budgets, intro/conclusion structure and section repairs run before the draft is accepted.
 - **Grounds the claims** — stable citation IDs connect statements to evidence; cited URLs are liveness-checked and open-book publishing is gated on coverage.
-- **Makes the issue complete** — image strategy, slug, keywords, JSON-LD, meta description and a quality report are produced together.
+- **Makes the article complete** — image strategy, slug, keywords, JSON-LD, meta description and a quality report are produced together.
 - **Streams progress durably** — explicit domain events are written to the database and replayed over resumable SSE, so a refresh does not lose the run.
 - **Shares safely** — every article is private by default; explicit share controls render sanitized Markdown with a strict CSP.
 - **Publishes through an outbox** — Dev.to, Hashnode and LinkedIn direct publishing plus Medium's official import flow, with idempotency keys, retries and dead-letter state.

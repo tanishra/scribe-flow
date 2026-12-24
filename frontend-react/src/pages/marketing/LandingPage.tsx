@@ -1,7 +1,8 @@
 import { CSSProperties, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { HeroScene } from '../../components/marketing/HeroScene';
-import { SampleIssue } from '../../components/marketing/SampleIssue';
+import { SampleArticle } from '../../components/marketing/SampleArticle';
+import { StudioPreview } from '../../components/marketing/StudioPreview';
 import { GitHubLogo, PlatformLogo } from '../../components/ui/PlatformLogo';
 
 const METRICS = [
@@ -15,7 +16,7 @@ const FEATURES = [
   ['01', 'Research with a memory.', 'The system decides when fresh research is needed. Stable citation IDs map claims to evidence, and cited sources are checked before publishing.'],
   ['02', 'An editor, not a text generator.', 'Word budgets, bullet coverage, duplication, intro/conclusion structure, claim audits, moderation and originality run as quality gates.'],
   ['03', 'Durable by construction.', 'Every job is saved before work begins, with automatic recovery if something interrupts it. Progress is saved as it happens, so a refresh never loses your place.'],
-  ['04', 'Publish once. Remember always.', 'One outbox record per article, platform and version. Retries back off safely, failures stay visible, and LinkedIn access refreshes automatically.'],
+  ['04', 'Publish once. Remember always.', 'One outbox record per article, platform and version. Retries back off safely, failures stay visible, and every destination has its own guided setup page with encrypted, write-only credentials.'],
   ['05', 'Money you can reconstruct.', 'Every credit movement is recorded in an auditable ledger, protected by per-job holds, verified payments, audit trails and daily reconciliation.'],
   ['06', 'Telemetry with a point of view.', 'Redacted logs, end-to-end traces from request to delivery, live service metrics, calm dashboards and tested alert rules.'],
 ];
@@ -28,17 +29,18 @@ const STEPS = [
 ];
 
 const PLATFORMS = [
-  { key: 'devto' as const, name: 'Dev.to', copy: 'Native formatting built for developer readers.', method: 'Direct publishing', status: 'Connected', url: 'https://dev.to' },
-  { key: 'hashnode' as const, name: 'Hashnode', copy: 'Developer reach with a publication that feels like yours.', method: 'Direct publishing', status: 'Connected', url: 'https://hashnode.com' },
-  { key: 'medium' as const, name: 'Medium', copy: 'Canonical distribution for readers outside the codebase.', method: 'Official import', status: 'Import flow', url: 'https://medium.com' },
-  { key: 'linkedin' as const, name: 'LinkedIn', copy: 'Token refresh handled automatically. Teaser included.', method: 'Direct publishing', status: 'Connected', url: 'https://www.linkedin.com' },
+  { key: 'devto' as const, name: 'Dev.to', copy: 'Native formatting built for developer readers.', method: 'Direct publishing', detail: 'API key · Settings → Extensions', badge: 'API key', action: 'Open setup guide' },
+  { key: 'hashnode' as const, name: 'Hashnode', copy: 'Developer reach on a publication that feels like yours.', method: 'Direct publishing', detail: 'Personal access token + publication ID · Pro required', badge: 'Token + ID', action: 'Open setup guide' },
+  { key: 'medium' as const, name: 'Medium', copy: 'Canonical distribution for readers outside the codebase.', method: 'Official import flow', detail: 'Public article URL · canonical link added automatically', badge: 'No credentials', action: 'Open import guide' },
+  { key: 'linkedin' as const, name: 'LinkedIn', copy: 'A high-signal teaser that links readers to the full article.', method: 'Social teaser + article', detail: 'Member access token + optional Person ID · tokens expire', badge: 'Access token', action: 'Open setup guide' },
 ];
 
 const FAQS = [
   ['Is this another AI article generator?', 'No. The writing pipeline is one layer. The rest is the production spine: durable jobs, a complete history of every step, a credit ledger, payments, a publishing outbox, security boundaries and monitoring.'],
   ['Can I review every step before publishing?', 'Yes. The workspace keeps the plan, evidence, images, SEO, quality report and publishing status attached to the article. Sharing is always explicit.'],
+  ['Where do I connect publishing accounts?', 'In Publishing, not Profile. Every destination has its own setup page with a guide and setup steps. Direct-publishing credentials are encrypted, write-only and masked, with a disconnect control. Profile stays focused on your identity, writing context, credits and active sessions.'],
   ['What happens if a publish attempt fails?', 'The outbox retries with backoff. After the maximum attempts it moves to dead-letter state so you can inspect the error and retry explicitly without duplicating a success.'],
-  ['Which platforms can I publish to?', 'Dev.to, Hashnode and LinkedIn publish through the durable outbox; Medium uses the official import flow from a public share link. Retries never create a second post on direct destinations, and share pages or downloads work independently of platform credentials.'],
+  ['Which platforms can I publish to?', 'Dev.to, Hashnode and LinkedIn publish through the durable outbox; Medium uses the official import flow from a public share link. Hashnode requires a Pro publication for API publishing, and LinkedIn access tokens are pasted manually and can expire. Retries never create a second post on direct destinations.'],
 ];
 
 const NAV = [
@@ -332,7 +334,7 @@ export function LandingPage() {
                 <article className={`hero-beat ${stage === 3 ? 'is-active' : ''}`} data-hero-beat="3" aria-hidden={stage !== 3}>
                   <div className="hero-kicker mono">The publish</div>
                   <h2 className="hero-beat-title">One idea.<br />Every platform.</h2>
-                  <p className="hero-beat-copy">Share privately, export the bundle, or send it to Dev.to, Hashnode, LinkedIn and Medium through a durable outbox.</p>
+                  <p className="hero-beat-copy">Share privately, export the bundle, or publish to Dev.to, Hashnode and LinkedIn through a durable outbox — with an official import path for Medium.</p>
                   <div className="hero-platforms">{PLATFORMS.map((platform) => <span key={platform.key}><PlatformLogo platform={platform.key} size={12} />{platform.name}</span>)}</div>
                   <div className="hero-actions"><Link to="/studio" className="btn btn-solid" tabIndex={stage === 3 ? 0 : -1}>Open the studio <span className="orb">↗</span></Link><a href="#publishing" className="btn" tabIndex={stage === 3 ? 0 : -1}>See the platforms</a></div>
                 </article>
@@ -349,17 +351,64 @@ export function LandingPage() {
 
         <section className="section" id="system"><div className="wrap section-grid"><div className="section-index mono" data-reveal>Capabilities</div><div><div className="section-head"><SplitHeading text="Six systems. One continuous story." /></div><div className="feature-list">{FEATURES.map(([n, title, copy]) => <div className="feature-row" data-reveal data-spotlight key={n}><div className="n">{n}</div><h3>{title}</h3><p>{copy}</p><div className="fx">↗</div></div>)}</div></div></div></section>
 
-        <section className="section" id="studio"><div className="wrap section-grid"><div className="section-index mono" data-reveal>The studio</div><div><div className="section-head"><SplitHeading text="A workspace that feels like a film still." /><p data-reveal>One clear prompt. A visible pipeline. An archive with a memory. A publishing queue that tells the truth.</p></div><div className="product-wrap" data-reveal><div className="product-glow" /><div className="product-shell"><div className="product-top"><div className="product-dots"><i /><i /><i /></div><span>STUDIO.AUTHOGRAPH / OVERVIEW</span><span>MOCKUP</span></div><div className="product-ui"><aside className="product-side"><div className="side-logo">AuthoGraph</div><a className="active" href="#top">Overview</a><a href="#sample">Write</a><a href="#publishing">Archive</a><a href="#publishing">Publishing</a><a href="#top">Profile</a></aside><div className="product-main"><div className="tiny mono">TUE 14 DEC · 23 CREDITS</div><h3>What will you publish today?</h3><div className="product-prompt"><div className="fake">A practical guide to idempotent AI publishing…</div><div className="pf"><span className="mono">PROFESSIONAL · DEEP RESEARCH</span><Link to="/studio" className="btn btn-solid" style={{ padding: '8px 12px' }}>Generate <span className="orb" style={{ width: 18, height: 18 }}>↗</span></Link></div></div><div className="product-tags"><span className="ptag">Plan</span><span className="ptag">Research</span><span className="ptag">Write</span><span className="ptag">Edit</span><span className="ptag">SEO</span><span className="ptag">Publish</span></div></div></div></div></div><div style={{ marginTop: 22 }} data-reveal><Link className="btn" to="/studio">Open the studio <span className="orb">↗</span></Link></div></div></div></section>
+        <section className="section" id="studio">
+          <div className="wrap section-grid">
+            <div className="section-index mono" data-reveal>The studio</div>
+            <div>
+              <div className="section-head">
+                <SplitHeading text="A workspace that feels like a film still." />
+                <p data-reveal>A chat-first overview. A searchable archive. Publishing guides with write-only credentials. A profile that stays about you.</p>
+              </div>
+              <div data-reveal><StudioPreview /></div>
+              <div style={{ marginTop: 22 }} data-reveal><Link className="btn" to="/studio">Open the studio <span className="orb">↗</span></Link></div>
+            </div>
+          </div>
+        </section>
 
-        <section className="section" id="sample"><div className="wrap section-grid"><div className="section-index mono" data-reveal>Sample</div><div><div className="section-head"><SplitHeading text="The draft is only the beginning." /><p data-reveal>Open a finished article by tab. The article, its evidence, the quality report and the SEO payload all stay attached — no mystery, no copy-paste.</p></div><div data-reveal><SampleIssue /></div></div></div></section>
+        <section className="section" id="sample"><div className="wrap section-grid"><div className="section-index mono" data-reveal>Sample</div><div><div className="section-head"><SplitHeading text="The draft is only the beginning." /><p data-reveal>Open a finished article by tab. The article, its evidence, the quality report and the SEO payload all stay attached — no mystery, no copy-paste.</p></div><div data-reveal><SampleArticle /></div></div></div></section>
 
-        <section className="section" id="publishing"><div className="wrap section-grid"><div className="section-index mono" data-reveal>Platforms</div><div><div className="section-head"><SplitHeading text="One outbox. Four platforms." /><p data-reveal>Connect the platforms your readers already use. Direct publishing for Dev.to, Hashnode and LinkedIn; an official import flow for Medium. No duplicate posts, no stale tokens.</p></div><div className="platform-panel" data-reveal><div className="platform-panel-head"><span className="mono">Connected destinations</span><span className="platform-health"><i /> All tokens healthy</span></div><div className="platform-grid">{PLATFORMS.map((platform) => <a className="platform-card" data-spotlight key={platform.name} href={platform.url} target="_blank" rel="noopener noreferrer" aria-label={`${platform.name} — opens official website`}><div className="platform-top"><span className="platform-mark"><PlatformLogo platform={platform.key} size={22} /></span><span className="platform-badge"><i />{platform.status}</span></div><h3>{platform.name}</h3><p>{platform.copy}</p><div className="platform-meta"><span>{platform.method}</span><span>{platform.status === 'Connected' ? 'Ready to publish' : 'Official import'}</span></div><span className="platform-link">Visit {platform.name} <span>↗</span></span></a>)}</div><div className="outbox-strip"><div className="outbox-mark" aria-hidden="true">↗</div><div><span className="mono">Durable outbox / one fact per post</span><strong>Publish once. Retry safely. Never double-post.</strong></div><div className="outbox-chips"><span>Atomic claim</span><span>Exponential backoff</span><span>Dead-letter retry</span></div></div></div></div></div></section>
+        <section className="section" id="publishing">
+          <div className="wrap section-grid">
+            <div className="section-index mono" data-reveal>Platforms</div>
+            <div>
+              <div className="section-head">
+                <SplitHeading text="One outbox. Four platforms." />
+                <p data-reveal>Connect the platforms your readers already use. Dev.to, Hashnode and LinkedIn publish through a durable outbox; Medium uses its official import flow. Every destination has a guided setup page, and credentials stay encrypted and write-only.</p>
+              </div>
+              <div className="platform-panel" data-reveal>
+                <div className="platform-panel-head">
+                  <span className="mono">Four destinations</span>
+                  <span className="platform-health"><i /> Write-only credentials</span>
+                </div>
+                <div className="platform-grid">
+                  {PLATFORMS.map((platform) => (
+                    <Link className="platform-card" data-spotlight key={platform.name} to={`/studio/publishing/${platform.key}`} aria-label={`${platform.name} — open setup guide`}>
+                      <div className="platform-top">
+                        <span className="platform-mark"><PlatformLogo platform={platform.key} size={22} /></span>
+                        <span className="platform-badge"><i />{platform.badge}</span>
+                      </div>
+                      <h3>{platform.name}</h3>
+                      <p>{platform.copy}</p>
+                      <div className="platform-meta"><span>{platform.method}</span><span>{platform.detail}</span></div>
+                      <span className="platform-link">{platform.action} <span>↗</span></span>
+                    </Link>
+                  ))}
+                </div>
+                <div className="outbox-strip">
+                  <div className="outbox-mark" aria-hidden="true">↗</div>
+                  <div><span className="mono">Durable outbox / one fact per post</span><strong>Publish once. Retry safely. Never double-post.</strong></div>
+                  <div className="outbox-chips"><span>Atomic claim</span><span>Exponential backoff</span><span>Dead-letter retry</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
 
         <section className="section" id="method"><div className="wrap"><div className="rail-head"><div className="section-head"><div className="mono" style={{ color: 'var(--muted)', marginBottom: 20 }} data-reveal>The method</div><SplitHeading text="From brief to byline." /></div><div className="rail-head-side" data-reveal><span className="mono rail-hint">Drag or swipe / 04 acts</span><div className="rail-controls"><button className="rail-btn" type="button" aria-label="Previous act" onClick={() => railRef.current?.scrollBy({ left: -railStep(), behavior: 'smooth' })}>←</button><button className="rail-btn" type="button" aria-label="Next act" onClick={() => railRef.current?.scrollBy({ left: railStep(), behavior: 'smooth' })}>→</button></div></div></div><div className="rail" data-rail ref={railRef} onScroll={updateRail} onPointerDown={onRailDown} onPointerMove={onRailMove} onPointerUp={onRailUp} onPointerCancel={onRailUp}>{STEPS.map(([n, label, title, copy]) => <article className="rail-card" data-reveal data-spotlight key={n}><div className="num"><span>{n}</span><span>{label}</span></div><div><h3>{title}</h3><p>{copy}</p></div><div className="line" /></article>)}</div><div className="rail-foot"><div className="rail-progress"><i style={{ left: `${railProgress.left}%`, width: `${railProgress.width}%` }} /></div><span className="rail-count">01 — 04</span></div></div></section>
 
         <div className="credits-band" aria-hidden="true"><div className="credits-skew"><div className="credits-track"><span>Research <em>—</em> Write <em>—</em> Edit <em>—</em> Measure <em>—</em> Publish <em>—</em> Research <em>—</em> Write <em>—</em> Edit <em>—</em> Measure <em>—</em> Publish <em>—</em></span><span>Research <em>—</em> Write <em>—</em> Edit <em>—</em> Measure <em>—</em> Publish <em>—</em> Research <em>—</em> Write <em>—</em> Edit <em>—</em> Measure <em>—</em> Publish <em>—</em></span></div></div></div>
 
-        <section className="section" id="trust"><div className="wrap section-grid"><div className="section-index mono" data-reveal>Trust</div><div className="trust-panel" data-reveal data-spotlight><div className="mono" style={{ color: 'var(--muted)' }}>Built for serious surfaces</div><div className="section-head" style={{ marginTop: 18 }}><SplitHeading text="Beauty with a spine." /></div><div className="trust-grid"><div className="trust-block"><div className="mono">Security</div><h3>Private by default.</h3><p>Secure sign-in sessions, automatic token rotation, an encrypted credential vault, ownership checks on every article, sanitized rendering, strict browser security policies, validated uploads and scoped rate limits.</p><div className="stat">HARDENED BY DEFAULT / 17 SECURITY TESTS</div></div><div className="trust-block"><div className="mono">Observability</div><h3>One trace onward.</h3><p>Redacted logs, end-to-end traces from request to delivery, live service metrics, calm dashboards and 9 tested alert rules.</p><div className="stat">END-TO-END TRACES / 9 TESTED ALERT RULES</div></div><div className="trust-block"><div className="mono">Reliability</div><h3>Nothing silently lost.</h3><p>Durable jobs, complete step history, credit ledger, verified payments, publishing outbox, routine restore drills and 308 automated tests.</p><div className="stat">308 TESTS / 30/30 EVALS / 0 MISMATCHES</div></div></div></div></div></section>
+        <section className="section" id="trust"><div className="wrap section-grid"><div className="section-index mono" data-reveal>Trust</div><div className="trust-panel" data-reveal data-spotlight><div className="mono" style={{ color: 'var(--muted)' }}>Built for serious surfaces</div><div className="section-head" style={{ marginTop: 18 }}><SplitHeading text="Beauty with a spine." /></div><div className="trust-grid"><div className="trust-block"><div className="mono">Security</div><h3>Private by default.</h3><p>Secure sign-in sessions, automatic session token rotation, write-only encrypted publishing credentials with a setup page per destination, ownership checks on every article, sanitized rendering, strict browser security policies, validated uploads and scoped rate limits.</p><div className="stat">HARDENED BY DEFAULT / 17 SECURITY TESTS</div></div><div className="trust-block"><div className="mono">Observability</div><h3>One trace onward.</h3><p>Redacted logs, end-to-end traces from request to delivery, live service metrics, calm dashboards and 9 tested alert rules.</p><div className="stat">END-TO-END TRACES / 9 TESTED ALERT RULES</div></div><div className="trust-block"><div className="mono">Reliability</div><h3>Nothing silently lost.</h3><p>Durable jobs, complete step history, credit ledger, verified payments, publishing outbox, routine restore drills and 308 automated tests.</p><div className="stat">308 TESTS / 30/30 EVALS / 0 MISMATCHES</div></div></div></div></div></section>
 
         <section className="section" id="pricing">
           <div className="wrap section-grid">
@@ -374,7 +423,7 @@ export function LandingPage() {
                   <div className="price-top"><span>Starter</span><span>Free</span></div>
                   <h3>One idea at a time.</h3>
                   <div className="amount">₹0</div>
-                  <ul><li>3 starting credits</li><li>Full pipeline access</li><li>Public sharing &amp; downloads</li><li>Connect publishing account</li></ul>
+                  <ul><li>3 starting credits</li><li>Full pipeline access</li><li>Public sharing &amp; downloads</li><li>Guided publishing setup</li></ul>
                   <Link className="btn" to="/studio">Start writing</Link>
                 </div>
                 <div className="price featured" data-reveal data-spotlight>

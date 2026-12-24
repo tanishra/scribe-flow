@@ -1,4 +1,5 @@
 import { CSSProperties, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { PlatformLogo } from '../ui/PlatformLogo';
 
 const TABS = [
@@ -26,7 +27,7 @@ const QUALITY = [
   { label: 'Readability', value: 97 },
 ];
 
-export function SampleIssue() {
+export function SampleArticle() {
   const [active, setActive] = useState<TabId>('draft');
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -64,8 +65,8 @@ export function SampleIssue() {
     <div className="sample-shell" ref={shellRef}>
       <div className="sample-chrome">
         <div className="sample-dots"><i /><i /><i /></div>
-        <span>STUDIO.AUTHOGRAPH / ISSUE 04 / SAMPLE</span>
-        <span className="sample-live"><i /> Published · 4 destinations</span>
+        <span>STUDIO.AUTHOGRAPH / ARTICLE 04 / SAMPLE</span>
+        <span className="sample-live"><i /> Published · 3 direct + Medium import</span>
       </div>
       <div className="sample-body">
         <div className="sample-main">
@@ -94,7 +95,7 @@ export function SampleIssue() {
           <div className="sample-panels">
             <div className={`sample-panel ${active === 'draft' ? 'is-active' : ''}`} id="sample-panel-draft" role="tabpanel" aria-labelledby="sample-tab-draft" data-sample-panel="draft" hidden={active !== 'draft'}>
               <article className="sample-article">
-                <div className="sample-article-top"><span>ENGINEERING</span><span>ISSUE 04</span><span>8 MIN READ</span></div>
+                <div className="sample-article-top"><span>ENGINEERING</span><span>ARTICLE 04</span><span>8 MIN READ</span></div>
                 <h3>Designing an idempotent publishing outbox</h3>
                 <p className="sample-dek">A reliable post should never ship twice. Here is how a durable outbox turns publishing from an event into a fact.</p>
                 <div className="sample-byline"><span className="sample-avatar">DA</span><span>Demo Author</span><span>·</span><span>Dec 14, 2026</span></div>
@@ -124,7 +125,7 @@ export function SampleIssue() {
             <div className={`sample-panel ${active === 'quality' ? 'is-active' : ''}`} id="sample-panel-quality" role="tabpanel" aria-labelledby="sample-tab-quality" data-sample-panel="quality" hidden={active !== 'quality'}>
               <div className="quality-top">
                 <div className="quality-dial" style={{ '--score': 96 } as CSSProperties}><span>96</span><small>/100</small></div>
-                <div><div className="mono">QUALITY REPORT / SAMPLE 04</div><h4>Editorial gates passed.</h4><p>Structure, evidence, originality and readability are all above the publish threshold. The report stays attached to the article.</p></div>
+                <div><div className="mono">QUALITY REPORT / ARTICLE 04</div><h4>Editorial gates passed.</h4><p>Structure, evidence, originality and readability are all above the publish threshold. The report stays attached to the article.</p></div>
               </div>
               <div className="quality-grid">
                 {QUALITY.map((metric) => (
@@ -161,11 +162,12 @@ export function SampleIssue() {
             <div className="score-ring" style={{ '--score': 96 } as CSSProperties}><span>96</span><small>/100</small></div>
             <div><div className="mono muted">Quality report</div><strong>Ready to ship.</strong><p>12 / 12 gates passed. Last checked 4m ago.</p></div>
           </div>
-          <div className="sample-kv"><span>Destination</span><span>Dev.to + 3 more</span></div>
+          <div className="sample-kv"><span>Destinations</span><span>Dev.to + 2 direct</span></div>
+          <div className="sample-kv"><span>Medium</span><span>Import ready</span></div>
           <div className="sample-kv"><span>Published</span><span>4m ago</span></div>
           <div className="sample-kv"><span>Word count</span><span>1,240</span></div>
           <div className="sample-destinations" aria-label="Publishing destinations"><span className="mini-platform"><PlatformLogo platform="devto" size={14} /></span><span className="mini-platform"><PlatformLogo platform="hashnode" size={14} /></span><span className="mini-platform"><PlatformLogo platform="medium" size={14} /></span><span className="mini-platform"><PlatformLogo platform="linkedin" size={14} /></span></div>
-          <a className="btn btn-solid sample-open" href="/studio">Open in studio <span className="orb">↗</span></a>
+          <Link className="btn btn-solid sample-open" to="/studio">Open in studio <span className="orb">↗</span></Link>
         </aside>
       </div>
     </div>
