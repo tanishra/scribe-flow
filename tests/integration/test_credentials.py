@@ -169,3 +169,49 @@ def test_publish_refuses_a_missing_credential(client) -> None:
 
     assert response.status_code == 400
     assert "not connected" in response.json()["detail"]
+
+
+def test_integration_endpoint_connects_and_disconnects(client) -> None:
+    user = create_user()
+
+    response = client.patch(
+        "/api/v1/auth/integrations/devto",
+        headers=auth_headers(user),
+        json={"secret": "integration-endpoint-secret"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["integrations"]["devto"]["connected"] is True
+    assert "integration-endpoint-secret" not in str(body)
+
+    response = client.delete(
+        "/api/v1/auth/integrations/devto",
+        headers=auth_headers(user),
+    )
+    assert response.status_code == 200
+    assert response.json()["integrations"]["devto"]["connected"] is False
+
+
+def test_integration_endpoint_validates_payload(client) -> None:
+    user = create_user()
+
+    response = client.patch(
+        "/api/v1/auth/integrations/hashnode",
+        headers=auth_headers(user),
+        json={"secret": "token-without-publication"},
+    )
+    assert response.status_code == 400
+
+    response = client.patch(
+        "/api/v1/auth/integrations/medium",
+        headers=auth_headers(user),
+        json={"secret": "not-supported"},
+    )
+    assert response.status_code == 400
+
+    response = client.patch(
+        "/api/v1/auth/integrations/unknown",
+        headers=auth_headers(user),
+        json={"secret": "x"},
+    )
+    assert response.status_code == 404

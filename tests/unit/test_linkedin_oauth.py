@@ -51,7 +51,7 @@ def test_oauth_callback_stores_the_credential(client, monkeypatch) -> None:
     )
 
     assert response.status_code == 302
-    assert "/profile?linkedin=connected" in response.headers["location"]
+    assert "/studio/publishing/linkedin?linkedin=connected" in response.headers["location"]
     with next(get_session()) as session:
         credential = session.exec(
             select(IntegrationCredential).where(

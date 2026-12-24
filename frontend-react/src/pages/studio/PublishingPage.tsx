@@ -28,7 +28,7 @@ export function PublishingPage() {
           <h1 className="studio-title">One outbox.<br /><span className="dim">Four platforms.</span></h1>
           <p>Publish once, retry safely, and keep a record of every destination.</p>
         </div>
-        <Link to="/studio/profile" className="btn btn-sm">Manage integrations <span className="orb">↗</span></Link>
+        <Link to="/studio/history" className="btn btn-sm">Open archive <span className="orb">↗</span></Link>
       </header>
 
       <div className="publishing-stats">
@@ -48,16 +48,16 @@ export function PublishingPage() {
             const isConnected = Boolean(user?.integrations?.[platform.key]?.connected);
             const mediumImport = platform.key === 'medium';
             return (
-              <article className="destination-row" key={platform.key}>
+              <Link className="destination-row" to={`/studio/publishing/${platform.key}`} key={platform.key} aria-label={`${mediumImport ? 'Import guide for' : isConnected ? 'Manage' : 'Connect'} ${platform.name}`}>
                 <span className="destination-mark"><PlatformLogo platform={platform.key} size={18} /></span>
                 <div className="destination-info">
                   <h3>{platform.name}</h3>
                   <p>{platform.detail}</p>
                 </div>
-                <Link to="/studio/profile" className="destination-action">
+                <span className="destination-action">
                   {mediumImport ? 'Import guide' : isConnected ? 'Manage' : 'Connect'} <ArrowUpRight size={13} />
-                </Link>
-              </article>
+                </span>
+              </Link>
             );
           })}
         </div>

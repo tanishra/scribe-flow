@@ -58,6 +58,12 @@ class UserProfileUpdate(BaseModel):
     linkedin_urn: Optional[str] = None
 
 
+class IntegrationUpdate(BaseModel):
+    secret: Optional[str] = Field(default=None, max_length=4096)
+    publication_id: Optional[str] = Field(default=None, max_length=256)
+    urn: Optional[str] = Field(default=None, max_length=256)
+
+
 class UserOut(BaseModel):
     id: int
     email: Optional[EmailStr] = None

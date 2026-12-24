@@ -3,14 +3,14 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useAuth, getApiUrl } from '../contexts/AuthContext';
 import { SupportModal } from '../components/SupportModal';
 import { PricingDialog } from '../components/ui/PricingDialog';
-import { AlertCircle, CheckCircle, HelpCircle, History, LayoutDashboard, LogOut, Menu, Plus, ShieldCheck, User, X } from 'lucide-react';
+import { AlertCircle, CheckCircle, HelpCircle, History, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, User, X } from 'lucide-react';
 import axios from 'axios';
 
 const NAV = [
-  { to: '/studio', label: 'Overview', icon: LayoutDashboard, end: true, num: '01' },
-  { to: '/studio/history', label: 'Archive', icon: History, end: false, num: '02' },
-  { to: '/studio/publishing', label: 'Publishing', icon: Plus, end: false, num: '04' },
-  { to: '/studio/profile', label: 'Profile', icon: User, end: false, num: '↗' },
+  { to: '/studio', label: 'Overview', icon: LayoutDashboard, end: true },
+  { to: '/studio/history', label: 'Archive', icon: History, end: false },
+  { to: '/studio/publishing', label: 'Publishing', icon: Plus, end: false },
+  { to: '/studio/profile', label: 'Profile', icon: User, end: false },
 ];
 const MOBILE_NAV = NAV;
 
@@ -32,6 +32,9 @@ export function StudioLayout() {
   const [pricingOpen, setPricingOpen] = useState(false);
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [topbarScrolled, setTopbarScrolled] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return localStorage.getItem('studio-sidebar-collapsed') === '1'; } catch { return false; }
+  });
   const apiUrl = getApiUrl();
 
   useEffect(() => {
@@ -53,6 +56,14 @@ export function StudioLayout() {
   }, [notification]);
 
   const showNotification = (type: 'success' | 'error', message: string) => setNotification({ type, message });
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((collapsed) => {
+      const next = !collapsed;
+      try { localStorage.setItem('studio-sidebar-collapsed', next ? '1' : '0'); } catch { /* storage may be blocked */ }
+      return next;
+    });
+  };
 
   const handleUpgrade = async (plan: 'basic' | 'pro') => {
     try {
@@ -101,29 +112,34 @@ export function StudioLayout() {
   if (!user) return null;
 
   return (
-    <div className="studio-shell">
+    <div className={`studio-shell ${sidebarCollapsed ? 'is-collapsed' : ''}`}>
       {menuOpen && <button className="studio-sidebar-scrim" aria-label="Close menu" onClick={() => setMenuOpen(false)} />}
       <aside className={`studio-sidebar ${menuOpen ? 'is-open' : ''}`}>
-        <Link to="/studio" className="studio-logo"><span className="brand-orb" />AuthoGraph</Link>
+        <div className="studio-sidebar-top">
+          <Link to="/studio" className="studio-logo"><span className="brand-orb" /><span className="studio-logo-text">AuthoGraph</span></Link>
+          <button type="button" className="studio-collapse-btn" onClick={toggleSidebar} aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+            {sidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+          </button>
+        </div>
         <div className="studio-nav-label">Studio</div>
         {NAV.map((item) => (
-          <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `studio-nav-link ${isActive ? 'is-active' : ''}`}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}><item.icon size={14} />{item.label}</span><span className="nav-count">{item.num}</span>
+          <NavLink key={item.to} to={item.to} end={item.end} title={item.label} aria-label={item.label} className={({ isActive }) => `studio-nav-link ${isActive ? 'is-active' : ''}`}>
+            <span className="studio-nav-inner"><item.icon size={15} /><span className="studio-nav-text">{item.label}</span></span>
           </NavLink>
         ))}
         {user.is_admin && (
           <>
             <div className="studio-nav-label">Admin</div>
-            <NavLink to="/studio/admin" className={({ isActive }) => `studio-nav-link ${isActive ? 'is-active' : ''}`}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}><ShieldCheck size={14} />Admin</span><span className="nav-count">↗</span>
+            <NavLink to="/studio/admin" title="Admin" aria-label="Admin" className={({ isActive }) => `studio-nav-link ${isActive ? 'is-active' : ''}`}>
+              <span className="studio-nav-inner"><ShieldCheck size={15} /><span className="studio-nav-text">Admin</span></span>
             </NavLink>
           </>
         )}
         <div className="studio-nav-label">Account</div>
-        <button className="studio-nav-link" type="button" onClick={() => setSupportOpen(true)}><span style={{ display: 'flex', alignItems: 'center', gap: 9 }}><HelpCircle size={14} />Support</span><span className="nav-count">↗</span></button>
+        <button className="studio-nav-link" type="button" title="Support" aria-label="Support" onClick={() => setSupportOpen(true)}><span className="studio-nav-inner"><HelpCircle size={15} /><span className="studio-nav-text">Support</span></span></button>
         <div className="studio-sidebar-user">
           <div className="studio-avatar">{user.profile_image ? <img src={`${apiUrl}${user.profile_image}?t=${Date.now()}`} alt="" /> : (user.full_name || user.email || 'A').slice(0, 1).toUpperCase()}</div>
-          <div style={{ minWidth: 0 }}><strong>{user.full_name || 'Creator'}</strong><span>{user.credits_left} credits · {user.is_premium ? 'Pro' : 'Studio'}</span></div>
+          <div className="studio-user-text" style={{ minWidth: 0 }}><strong>{user.full_name || 'Creator'}</strong><span>{user.credits_left} credits · {user.is_premium ? 'Pro' : 'Studio'}</span></div>
         </div>
         <div className="studio-sidebar-actions">
           <button type="button" onClick={() => setPricingOpen(true)} title="Get credits"><Plus size={14} /></button>
@@ -134,7 +150,7 @@ export function StudioLayout() {
 
       <div className="studio-main">
         <div className="studio-mobile-top">
-          <Link to="/studio" className="studio-logo"><span className="brand-orb" />AuthoGraph</Link>
+          <Link to="/studio" className="studio-logo"><span className="brand-orb" /><span className="studio-logo-text">AuthoGraph</span></Link>
           <div className="studio-mobile-actions">
             <button className="studio-icon-btn" type="button" onClick={() => setPricingOpen(true)} aria-label="Credits"><span className="studio-credit-pill">{user.credits_left} cr</span></button>
             <button className="studio-icon-btn" type="button" onClick={() => setMenuOpen(true)} aria-label="Open menu"><Menu size={17} /></button>

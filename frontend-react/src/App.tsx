@@ -18,6 +18,7 @@ const ProfilePage = lazy(() => import('./components/ProfilePage').then((m) => ({
 const AdminDashboard = lazy(() => import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
 const PublicBlogViewer = lazy(() => import('./components/PublicBlogViewer').then((m) => ({ default: m.PublicBlogViewer })));
 const PublishingPage = lazy(() => import('./pages/studio/PublishingPage').then((m) => ({ default: m.PublishingPage })));
+const ConnectionPage = lazy(() => import('./pages/studio/ConnectionPage').then((m) => ({ default: m.ConnectionPage })));
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 
@@ -48,13 +49,13 @@ function OnboardingRoute() {
 
 function StudioHome() {
   const navigate = useNavigate();
-  return <BlogGenerator onNavigateToProfile={() => navigate('/studio/profile')} onRequireAuth={() => true} />;
+  return <BlogGenerator onNavigateToConnection={(platform) => navigate(`/studio/publishing/${platform}`)} onRequireAuth={() => true} />;
 }
 
 function StudioJob() {
   const { jobId } = useParams();
   const navigate = useNavigate();
-  return <BlogGenerator initialJobId={jobId} onNavigateToProfile={() => navigate('/studio/profile')} onRequireAuth={() => true} onReset={() => navigate('/studio')} />;
+  return <BlogGenerator initialJobId={jobId} onNavigateToConnection={(platform) => navigate(`/studio/publishing/${platform}`)} onRequireAuth={() => true} onReset={() => navigate('/studio')} />;
 }
 
 function HistoryPage() {
@@ -86,6 +87,7 @@ function AppRoutes() {
         <Route path="history" element={<HistoryPage />} />
         <Route path="jobs/:jobId" element={<StudioJob />} />
         <Route path="publishing" element={<PublishingPage />} />
+        <Route path="publishing/:platform" element={<ConnectionPage />} />
         <Route path="profile" element={<ProfileRoute />} />
         <Route path="admin" element={<AdminRoute />} />
       </Route>

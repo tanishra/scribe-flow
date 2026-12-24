@@ -18,6 +18,7 @@ from ..repositories.users import UserRepository
 from ..schemas.auth_models import (
     GoogleLogin,
     IntegrationStatus,
+    IntegrationUpdate,
     OTPRequest,
     OTPVerify,
     SessionOut,
@@ -421,6 +422,83 @@ def list_integrations(
     return credential_service.status_map(session, current_user.id or 0)
 
 
+@router.patch("/integrations/{provider}", response_model=UserOut)
+async def update_integration(
+    provider: str,
+    data: IntegrationUpdate,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """Connect or replace one publishing credential (write-only)."""
+    if provider not in credential_service.PROVIDERS:
+        raise HTTPException(status_code=404, detail="Unknown integration provider.")
+    if provider == "medium":
+        raise HTTPException(
+            status_code=400,
+            detail="Medium uses the official import flow and does not store credentials.",
+        )
+
+    secret = (data.secret or "").strip()
+    if not secret:
+        raise HTTPException(status_code=400, detail="A credential is required.")
+
+    config = {}
+    if provider == "hashnode":
+        publication_id = (data.publication_id or "").strip()
+        if not publication_id:
+            raise HTTPException(status_code=400, detail="Publication ID is required.")
+        config["publication_id"] = publication_id
+    elif provider == "linkedin":
+        urn = (data.urn or "").strip()
+        if not urn:
+            try:
+                urn = await get_container().linkedin.get_user_urn(secret)
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Could not fetch LinkedIn Person ID. Paste it manually and try again.",
+                ) from exc
+        if not urn:
+            raise HTTPException(status_code=400, detail="LinkedIn Person ID is required.")
+        config["urn"] = urn
+
+    try:
+        credential_service.set_credential(
+            session,
+            user_id=current_user.id or 0,
+            provider=provider,
+            secret=secret,
+            config=config,
+            actor_id=current_user.id,
+        )
+    except credential_service.CredentialError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return build_user_out(current_user, session)
+
+
+@router.delete("/integrations/{provider}", response_model=UserOut)
+def disconnect_integration(
+    provider: str,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """Remove one publishing credential."""
+    if provider not in credential_service.PROVIDERS:
+        raise HTTPException(status_code=404, detail="Unknown integration provider.")
+    if provider == "medium":
+        raise HTTPException(
+            status_code=400,
+            detail="Medium uses the official import flow and does not store credentials.",
+        )
+    credential_service.delete_credential(
+        session,
+        user_id=current_user.id or 0,
+        provider=provider,
+        actor_id=current_user.id,
+    )
+    return build_user_out(current_user, session)
+
+
 @router.get("/linkedin/oauth/url")
 @limiter.limit("10/minute")
 def linkedin_oauth_url(
@@ -472,7 +550,7 @@ async def linkedin_oauth_callback(
     except credential_service.CredentialError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return RedirectResponse(
-        f"{settings.public_app_url.rstrip('/')}/profile?linkedin=connected",
+        f"{settings.public_app_url.rstrip('/')}/studio/publishing/linkedin?linkedin=connected",
         status_code=302,
     )
 
