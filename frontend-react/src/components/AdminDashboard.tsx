@@ -233,14 +233,14 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                                     placeholder="Search directory..."
                                     value={searchTerm}
                                     onChange={(e) => setSearchTerm(e.target.value)}
-                                    className="w-full bg-black/20 border border-white/10 rounded-xl py-2 pl-10 pr-4 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+                                    className="w-full bg-black/20 border border-white/10 rounded-xl py-2 pl-10 pr-4 text-base text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50"
                                 />
                             </div>
                         </div>
                         <div className="overflow-x-auto">
                             <table className="w-full text-left border-collapse">
                                 <thead>
-                                    <tr className="text-slate-500 text-[10px] uppercase tracking-[0.2em] bg-white/5">
+                                    <tr className="text-slate-500 text-[13px] uppercase tracking-[0.2em] bg-white/5">
                                         <th className="p-4 font-bold">Creator</th>
                                         <th className="p-4 font-bold">Integrations</th>
                                         <th className="p-4 font-bold">Credits</th>
@@ -257,20 +257,20 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                                                         {u.email.charAt(0).toUpperCase()}
                                                     </div>
                                                     <div>
-                                                        <p className="text-sm font-bold text-white flex items-center gap-2">
+                                                        <p className="text-base font-bold text-white flex items-center gap-2">
                                                             {u.full_name || 'Anonymous'}
-                                                            {!u.is_active && <span className="text-[8px] bg-red-500/20 text-red-400 px-1 rounded">DISABLED</span>}
+                                                            {!u.is_active && <span className="text-[11px] bg-red-500/20 text-red-400 px-1 rounded">DISABLED</span>}
                                                         </p>
-                                                        <p className="text-[10px] text-slate-500">{u.email}</p>
+                                                        <p className="text-[13px] text-slate-500">{u.email}</p>
                                                     </div>
                                                 </div>
                                             </td>
                                             <td className="p-4">
                                                 <div className="flex gap-2 text-white">
-                                                    {u.integrations?.devto?.connected && <span className="w-6 h-6 bg-black rounded flex items-center justify-center text-[8px] font-black border border-white/10" title="Dev.to Connected"><PlatformLogo platform="devto" size={12} /></span>}
+                                                    {u.integrations?.devto?.connected && <span className="w-6 h-6 bg-black rounded flex items-center justify-center text-[11px] font-black border border-white/10" title="Dev.to Connected"><PlatformLogo platform="devto" size={12} /></span>}
                                                     {u.integrations?.hashnode?.connected && <span className="w-6 h-6 bg-white/10 rounded flex items-center justify-center border border-white/10" title="Hashnode Connected"><PlatformLogo platform="hashnode" size={12} /></span>}
                                                     {u.integrations?.linkedin?.connected && <span className="w-6 h-6 bg-white/10 rounded flex items-center justify-center border border-white/10" title="LinkedIn Connected"><PlatformLogo platform="linkedin" size={12} /></span>}
-                                                    {!u.integrations?.devto?.connected && !u.integrations?.hashnode?.connected && !u.integrations?.linkedin?.connected && <span className="text-[10px] text-slate-600 font-bold uppercase tracking-widest">None</span>}
+                                                    {!u.integrations?.devto?.connected && !u.integrations?.hashnode?.connected && !u.integrations?.linkedin?.connected && <span className="text-[13px] text-slate-600 font-bold uppercase tracking-widest">None</span>}
                                                 </div>
                                             </td>
                                             <td className="p-4">
@@ -278,11 +278,11 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                                                     onClick={() => handleUpdateCredits(u.id, u.credits_left)}
                                                     className="flex items-center gap-2 hover:bg-white/5 px-2 py-1 rounded-lg transition-all group"
                                                 >
-                                                    <span className="text-sm font-mono text-blue-400 font-bold">{u.credits_left}</span>
+                                                    <span className="text-base font-mono text-blue-400 font-bold">{u.credits_left}</span>
                                                     <Coins className="w-3 h-3 text-slate-600 group-hover:text-yellow-500" />
                                                 </button>
                                             </td>
-                                            <td className="p-4 text-xs text-slate-500 font-medium">
+                                            <td className="p-4 text-base text-slate-500 font-medium">
                                                 {formatDate(u.created_at)}
                                             </td>
                                             <td className="p-4 text-center">
@@ -306,7 +306,7 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                     <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse">
                             <thead>
-                                <tr className="text-slate-500 text-[10px] uppercase tracking-[0.2em] bg-white/5">
+                                <tr className="text-slate-500 text-[13px] uppercase tracking-[0.2em] bg-white/5">
                                     <th className="p-4 font-bold">Article Title</th>
                                     <th className="p-4 font-bold">Author</th>
                                     <th className="p-4 font-bold">Live Status</th>
@@ -319,16 +319,16 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                                 {blogs.map((b) => (
                                     <tr key={b.id} className="hover:bg-white/[0.02] transition-colors">
                                         <td className="p-4 max-w-sm">
-                                            <p className="text-sm font-bold text-white truncate">{b.title || b.topic}</p>
-                                            <p className="text-[10px] text-slate-500 truncate italic">Topic: {b.topic}</p>
+                                            <p className="text-base font-bold text-white truncate">{b.title || b.topic}</p>
+                                            <p className="text-[13px] text-slate-500 truncate italic">Topic: {b.topic}</p>
                                         </td>
                                         <td className="p-4">
-                                            <p className="text-xs font-bold text-blue-400">{b.user_name}</p>
-                                            <p className="text-[9px] text-slate-600 font-mono uppercase tracking-tight">{b.user_email}</p>
+                                            <p className="text-base font-bold text-blue-400">{b.user_name}</p>
+                                            <p className="text-[12px] text-slate-600 font-mono uppercase tracking-tight">{b.user_email}</p>
                                         </td>
                                         <td className="p-4">
                                             <div className="flex gap-2 text-white">
-                                                {b.devto_url ? <a href={b.devto_url} target="_blank" rel="noopener noreferrer" className="w-6 h-6 bg-black rounded flex items-center justify-center text-[8px] font-black hover:bg-blue-600 transition-colors" title="View on Dev.to"><PlatformLogo platform="devto" size={12} /></a> : <span className="w-6 h-6 rounded border border-white/5 opacity-20"></span>}
+                                                {b.devto_url ? <a href={b.devto_url} target="_blank" rel="noopener noreferrer" className="w-6 h-6 bg-black rounded flex items-center justify-center text-[11px] font-black hover:bg-blue-600 transition-colors" title="View on Dev.to"><PlatformLogo platform="devto" size={12} /></a> : <span className="w-6 h-6 rounded border border-white/5 opacity-20"></span>}
                                                 {b.hashnode_url ? <a href={b.hashnode_url} target="_blank" rel="noopener noreferrer" className="w-6 h-6 bg-white/10 rounded flex items-center justify-center hover:bg-blue-600 transition-colors" title="View on Hashnode"><PlatformLogo platform="hashnode" size={12} /></a> : <span className="w-6 h-6 rounded border border-white/5 opacity-20"></span>}
                                                 {b.medium_url ? <a href={b.medium_url} target="_blank" rel="noopener noreferrer" className="w-6 h-6 bg-black rounded flex items-center justify-center hover:bg-blue-600 transition-colors" title="View on Medium"><PlatformLogo platform="medium" size={12} /></a> : <span className="w-6 h-6 rounded border border-white/5 opacity-20"></span>}
                                                 {b.linkedin_url ? <a href={b.linkedin_url} target="_blank" rel="noopener noreferrer" className="w-6 h-6 bg-white/10 rounded flex items-center justify-center hover:bg-blue-600 transition-colors" title="View on LinkedIn"><PlatformLogo platform="linkedin" size={12} /></a> : <span className="w-6 h-6 rounded border border-white/5 opacity-20"></span>}
@@ -338,7 +338,7 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                                             <select 
                                                 value={b.status} 
                                                 onChange={(e) => handleUpdateBlogStatus(b.job_id, e.target.value)}
-                                                className={`px-2 py-1 rounded-md text-[9px] font-black uppercase border bg-black/40 focus:outline-none focus:ring-1 focus:ring-blue-500/50 cursor-pointer transition-all ${
+                                                className={`px-2 py-1 rounded-md text-[12px] font-black uppercase border bg-black/40 focus:outline-none focus:ring-1 focus:ring-blue-500/50 cursor-pointer transition-all ${
                                                     b.status === 'completed' ? 'text-green-400 border-green-500/20' :
                                                     b.status === 'failed' ? 'text-red-400 border-red-500/20' :
                                                     b.status === 'abandoned' ? 'text-slate-400 border-white/10' :
@@ -350,7 +350,7 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                                                 ))}
                                             </select>
                                         </td>
-                                        <td className="p-4 text-[10px] text-slate-500 font-mono text-right pr-8 whitespace-nowrap">
+                                        <td className="p-4 text-[13px] text-slate-500 font-mono text-right pr-8 whitespace-nowrap">
                                             {formatDateTime(b.created_at)}
                                         </td>
                                         <td className="p-4 text-right pr-8">
@@ -373,7 +373,7 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                     <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse">
                             <thead>
-                                <tr className="text-slate-500 text-[10px] uppercase tracking-[0.2em] bg-white/5">
+                                <tr className="text-slate-500 text-[13px] uppercase tracking-[0.2em] bg-white/5">
                                     <th className="p-4 font-bold">Creator</th>
                                     <th className="p-4 font-bold">Plan</th>
                                     <th className="p-4 font-bold text-center">Amount</th>
@@ -386,11 +386,11 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                                 {transactions.map((t) => (
                                     <tr key={t.id} className="hover:bg-white/[0.02] transition-colors">
                                         <td className="p-4">
-                                            <p className="text-sm font-bold text-white">{t.user_name}</p>
-                                            <p className="text-[10px] text-slate-500">{t.user_email}</p>
+                                            <p className="text-base font-bold text-white">{t.user_name}</p>
+                                            <p className="text-[13px] text-slate-500">{t.user_email}</p>
                                         </td>
                                         <td className="p-4">
-                                            <span className={`px-2 py-1 rounded-md text-[9px] font-black uppercase border ${
+                                            <span className={`px-2 py-1 rounded-md text-[12px] font-black uppercase border ${
                                                 t.plan === 'pro' ? 'bg-purple-500/10 text-purple-400 border-purple-500/20' :
                                                 t.plan === 'basic' ? 'bg-blue-500/10 text-blue-400 border-blue-500/20' :
                                                 'bg-slate-500/10 text-slate-400 border-slate-500/20'
@@ -399,16 +399,16 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                                             </span>
                                         </td>
                                         <td className="p-4 text-center">
-                                            <p className="text-sm font-bold text-green-400">₹{t.amount / 100}</p>
+                                            <p className="text-base font-bold text-green-400">₹{t.amount / 100}</p>
                                         </td>
                                         <td className="p-4 text-center">
-                                            <p className="text-sm font-black text-white">+{t.credits_added}</p>
+                                            <p className="text-base font-black text-white">+{t.credits_added}</p>
                                         </td>
                                         <td className="p-4">
-                                            <p className="text-[9px] text-slate-500 font-mono">ORD: {t.razorpay_order_id}</p>
-                                            <p className="text-[9px] text-slate-500 font-mono">PAY: {t.razorpay_payment_id}</p>
+                                            <p className="text-[12px] text-slate-500 font-mono">ORD: {t.razorpay_order_id}</p>
+                                            <p className="text-[12px] text-slate-500 font-mono">PAY: {t.razorpay_payment_id}</p>
                                         </td>
-                                        <td className="p-4 text-[10px] text-slate-500 font-mono text-right pr-8 whitespace-nowrap">
+                                        <td className="p-4 text-[13px] text-slate-500 font-mono text-right pr-8 whitespace-nowrap">
                                             {formatDateTime(t.created_at)}
                                         </td>
                                     </tr>
@@ -438,18 +438,18 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                                             </div>
                                             <div>
                                                 <h4 className="font-bold text-white group-hover:text-blue-400 transition-colors">{f.subject}</h4>
-                                                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-1">{f.name} • {f.email}</p>
+                                                <p className="text-[13px] text-slate-500 font-bold uppercase tracking-widest mt-1">{f.name} • {f.email}</p>
                                             </div>
                                         </div>
-                                        <p className="text-[10px] font-black text-slate-700 uppercase tracking-widest">{formatDate(f.created_at)}</p>
+                                        <p className="text-[13px] font-black text-slate-700 uppercase tracking-widest">{formatDate(f.created_at)}</p>
                                     </div>
-                                    <div className="bg-black/40 p-5 rounded-2xl text-sm text-slate-300 border border-white/5 leading-relaxed italic relative">
+                                    <div className="bg-black/40 p-5 rounded-2xl text-base text-slate-300 border border-white/5 leading-relaxed italic relative">
                                         "{f.message}"
                                     </div>
                                     <div className="flex justify-end">
                                         <a 
                                             href={`mailto:${f.email}?subject=Re: ${f.subject}`} 
-                                            className="flex items-center gap-2 text-blue-400 text-[10px] font-black uppercase tracking-widest hover:text-white transition-colors"
+                                            className="flex items-center gap-2 text-blue-400 text-[13px] font-black uppercase tracking-widest hover:text-white transition-colors"
                                         >
                                             Reply to Message <ChevronRight className="w-3 h-3" />
                                         </a>
@@ -468,7 +468,7 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                             </div>
                             <div>
                                 <h3 className="text-2xl font-black text-white tracking-tighter">Growth Metrics</h3>
-                                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-1">User acquisition over the last 7 days</p>
+                                <p className="text-[13px] text-slate-500 font-bold uppercase tracking-widest mt-1">User acquisition over the last 7 days</p>
                             </div>
                         </div>
                         
@@ -484,13 +484,13 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                                 
                                 return (
                                     <div key={i} className="flex-1 flex flex-col items-center gap-3 group z-10">
-                                        <div className="text-[9px] font-black transition-all transform group-hover:-translate-y-1 text-center whitespace-nowrap mb-1">
+                                        <div className="text-[12px] font-black transition-all transform group-hover:-translate-y-1 text-center whitespace-nowrap mb-1">
                                             {d.daily_new > 0 ? (
                                                 <span className="text-green-400 bg-green-500/10 px-1.5 py-0.5 rounded-full">+{d.daily_new}</span>
                                             ) : (
                                                 <span className="text-slate-600">--</span>
                                             )}
-                                            <div className="text-blue-400 mt-1 text-[10px]">Total: {d.users}</div>
+                                            <div className="text-blue-400 mt-1 text-[13px]">Total: {d.users}</div>
                                         </div>
                                         <motion.div 
                                             initial={{ height: 0 }}
@@ -499,7 +499,7 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                                         >
                                             <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity rounded-t-xl"></div>
                                         </motion.div>
-                                        <div className="text-[9px] text-slate-500 font-black tracking-widest rotate-[-45deg] origin-top-left mt-2">{d.date}</div>
+                                        <div className="text-[12px] text-slate-500 font-black tracking-widest rotate-[-45deg] origin-top-left mt-2">{d.date}</div>
                                     </div>
                                 );
                             })}
@@ -507,11 +507,11 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                         <div className="mt-24 flex justify-center gap-8">
                             <div className="flex items-center gap-2">
                                 <div className="w-3 h-3 rounded-full bg-blue-500"></div>
-                                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Cumulative Growth</span>
+                                <span className="text-[13px] text-slate-400 font-bold uppercase tracking-wider">Cumulative Growth</span>
                             </div>
                             <div className="flex items-center gap-2">
                                 <div className="w-3 h-3 rounded-full bg-green-500/50 border border-green-500"></div>
-                                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">New Signups</span>
+                                <span className="text-[13px] text-slate-400 font-bold uppercase tracking-wider">New Signups</span>
                             </div>
                         </div>
                     </div>
@@ -534,7 +534,7 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                         <div className="p-6 border-b border-white/5 flex items-center justify-between bg-white/[0.02] flex-shrink-0">
                             <div>
                                 <h3 className="text-xl font-bold text-white line-clamp-1">{selectedBlog.blog.title}</h3>
-                                <p className="text-xs text-slate-500 mt-1 uppercase font-black tracking-widest">By {selectedBlog.blog.user_name} • {selectedBlog.blog.user_email}</p>
+                                <p className="text-base text-slate-500 mt-1 uppercase font-black tracking-widest">By {selectedBlog.blog.user_name} • {selectedBlog.blog.user_email}</p>
                             </div>
                             <button onClick={() => setSelectedBlog(null)} className="p-2 hover:bg-white/10 rounded-full transition-colors text-slate-400 hover:text-white">
                                 <X className="w-6 h-6" />
@@ -546,11 +546,11 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
                             </div>
                         </div>
                         <div className="p-4 border-t border-white/5 bg-white/[0.02] flex justify-end gap-4 flex-shrink-0 text-white">
-                            {selectedBlog.blog.devto_url && <a href={selectedBlog.blog.devto_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-4 py-2 bg-black rounded-xl text-xs font-bold hover:bg-slate-900 border border-white/10"><PlatformLogo platform="devto" size={12} /> View on Dev.to <ExternalLink className="w-3 h-3" /></a>}
-                            {selectedBlog.blog.hashnode_url && <a href={selectedBlog.blog.hashnode_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-4 py-2 bg-white/10 rounded-xl text-xs font-bold hover:bg-blue-700 border border-white/10"><PlatformLogo platform="hashnode" size={12} /> View on Hashnode</a>}
-                            {selectedBlog.blog.medium_url && <a href={selectedBlog.blog.medium_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-4 py-2 bg-black rounded-xl text-xs font-bold hover:bg-slate-900 border border-white/10"><PlatformLogo platform="medium" size={12} /> View on Medium</a>}
-                            {selectedBlog.blog.linkedin_url && <a href={selectedBlog.blog.linkedin_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-4 py-2 bg-white/10 rounded-xl text-xs font-bold hover:bg-blue-700 border border-white/10"><PlatformLogo platform="linkedin" size={12} /> View on LinkedIn</a>}
-                            <button onClick={() => setSelectedBlog(null)} className="px-6 py-2 bg-white/5 hover:bg-white/10 text-white text-xs font-bold rounded-xl border border-white/10 transition-all">Close Viewer</button>
+                            {selectedBlog.blog.devto_url && <a href={selectedBlog.blog.devto_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-4 py-2 bg-black rounded-xl text-base font-bold hover:bg-slate-900 border border-white/10"><PlatformLogo platform="devto" size={12} /> View on Dev.to <ExternalLink className="w-3 h-3" /></a>}
+                            {selectedBlog.blog.hashnode_url && <a href={selectedBlog.blog.hashnode_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-4 py-2 bg-white/10 rounded-xl text-base font-bold hover:bg-blue-700 border border-white/10"><PlatformLogo platform="hashnode" size={12} /> View on Hashnode</a>}
+                            {selectedBlog.blog.medium_url && <a href={selectedBlog.blog.medium_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-4 py-2 bg-black rounded-xl text-base font-bold hover:bg-slate-900 border border-white/10"><PlatformLogo platform="medium" size={12} /> View on Medium</a>}
+                            {selectedBlog.blog.linkedin_url && <a href={selectedBlog.blog.linkedin_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-4 py-2 bg-white/10 rounded-xl text-base font-bold hover:bg-blue-700 border border-white/10"><PlatformLogo platform="linkedin" size={12} /> View on LinkedIn</a>}
+                            <button onClick={() => setSelectedBlog(null)} className="px-6 py-2 bg-white/5 hover:bg-white/10 text-white text-base font-bold rounded-xl border border-white/10 transition-all">Close Viewer</button>
                         </div>
                     </section>
                 </motion.div>

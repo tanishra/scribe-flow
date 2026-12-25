@@ -73,8 +73,8 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
             const match = /language-(\w+)/.exec(className || '');
             return !inline && match ? (
               <div className="code-block" style={{ margin: '1.5em 0', border: '1px solid var(--line)', borderRadius: 14, overflow: 'hidden' }}>
-                <div className="mono" style={{ padding: '8px 12px', borderBottom: '1px solid var(--line)', color: 'var(--muted)', fontSize: 8, letterSpacing: '.08em' }}>{match[1].toUpperCase()}</div>
-                <SyntaxHighlighter {...props} style={atomDark} language={match[1]} PreTag="div" customStyle={{ margin: 0, padding: '16px', fontSize: '12px', background: '#090908' }}>
+                <div className="mono" style={{ padding: '8px 12px', borderBottom: '1px solid var(--line)', color: 'var(--muted)', fontSize: 11.5, letterSpacing: '.08em' }}>{match[1].toUpperCase()}</div>
+                <SyntaxHighlighter {...props} style={atomDark} language={match[1]} PreTag="div" customStyle={{ margin: 0, padding: '16px', fontSize: '15px', background: '#090908' }}>
                   {String(children).replace(/\n$/, '')}
                 </SyntaxHighlighter>
               </div>
@@ -86,7 +86,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps) {
           img: ({ src, alt, node, ...props }) => (
             <figure style={{ margin: '1.6em 0' }}>
               <ProtectedImage src={src} alt={alt} {...props} />
-              {alt && <figcaption className="mono" style={{ color: 'var(--muted)', fontSize: 8, marginTop: 10, letterSpacing: '.06em' }}>{alt}</figcaption>}
+              {alt && <figcaption className="mono" style={{ color: 'var(--muted)', fontSize: 11.5, marginTop: 10, letterSpacing: '.06em' }}>{alt}</figcaption>}
             </figure>
           ),
           blockquote: (props) => <blockquote {...props} />,
