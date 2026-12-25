@@ -41,11 +41,9 @@ It is built like a product, not a prompt: database-backed jobs, resumable progre
 > **Project status:** this repository is a self-hosted source release. There is no hosted demo at the moment. The banner in the app reflects that until deployment is complete.
 
 <p align="center">
-  <a href="docs/assets/brag.mp4" title="Watch the AuthoGraph launch video">
-    <img src="docs/assets/brag.jpg" alt="Watch the AuthoGraph launch video" width="100%">
-  </a>
+  <img src="docs/assets/brag.gif" alt="AuthoGraph launch video — from one topic to a researched, edited and published article" width="100%">
 </p>
-<p align="center"><em>▶ <a href="docs/assets/brag.mp4">Watch the 24-second AuthoGraph launch video</a></em></p>
+<p align="center"><em>The 24-second launch film: what AuthoGraph is, who it is for, and how it works.</em></p>
 
 ## Start here
 
