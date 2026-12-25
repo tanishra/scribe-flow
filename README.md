@@ -41,14 +41,11 @@ It is built like a product, not a prompt: database-backed jobs, resumable progre
 > **Project status:** this repository is a self-hosted source release. There is no hosted demo at the moment. The banner in the app reflects that until deployment is complete.
 
 <p align="center">
-  <img src="docs/assets/readme-studio.webp" alt="AuthoGraph studio overview with draft composer, credit ledger and publishing outbox" width="100%">
+  <a href="docs/assets/brag.mp4" title="Watch the AuthoGraph launch video">
+    <img src="docs/assets/brag.jpg" alt="Watch the AuthoGraph launch video" width="100%">
+  </a>
 </p>
-<p align="center"><em>The studio: one draft, a visible pipeline, and the state of every publishing destination.</em></p>
-
-<p align="center">
-  <img src="docs/assets/readme-workspace.webp" alt="AuthoGraph workspace showing an article preview alongside plan, evidence, images, SEO and publishing tabs" width="100%">
-</p>
-<p align="center"><em>Every article keeps its plan, evidence, images, SEO, quality report and publishing state attached.</em></p>
+<p align="center"><em>▶ <a href="docs/assets/brag.mp4">Watch the 24-second AuthoGraph launch video</a></em></p>
 
 ## Start here
 
