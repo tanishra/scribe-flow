@@ -38,7 +38,7 @@ It is built like a product, not a prompt: database-backed jobs, resumable progre
 
 <p align="center"><em>The mark is an editorial A: a spine, a crossbar, and one idea at the apex.</em></p>
 
-> **Project status:** this repository is a self-hosted source release. There is no hosted demo at the moment. The banner in the app reflects that until deployment is complete.
+> **Project status:** this repository is a self-hosted source release with no hosted demo. The maintenance banner in the app reflects that status until a deployment is made available.
 
 <div align="center">
   <video src="https://github.com/user-attachments/assets/4decb260-b413-40d0-bfc1-3ea6355998d2" controls width="100%"></video>
@@ -232,7 +232,7 @@ Full command outputs and drill records: [`docs/verification.md`](docs/verificati
 
 ## Deploy
 
-There is no hosted demo yet. For a single host, run the Docker Compose stack and serve the built frontend. For a production shape, `infra/terraform` contains the AWS blueprint: RDS with point-in-time recovery, versioned S3, ECS circuit-breaker rollback, alarms and validated networking.
+There is no hosted demo for this release. For a single host, run the Docker Compose stack and serve the built frontend. For a production shape, `infra/terraform` contains the AWS blueprint: RDS with point-in-time recovery, versioned S3, ECS circuit-breaker rollback, alarms and validated networking.
 
 Before exposing the studio publicly:
 
